@@ -55,7 +55,7 @@
         { id:"sun-ponthieu", start:"12:30", end:"14:15", title:"Temps libre, boutiques et balade", place:"Quartier Ponthieu / Champs-Élysées", lat:48.8711, lon:2.3052, category:"Zone de balade", kind:"zone", radius:500, note:"Créneau libre à adapter selon les boutiques et l’envie du moment.", selected:true },
         { id:"sun-port", start:"14:15", end:"15:15", title:"Trajet vers l’embarcadère", place:"Port de la Conférence · pont de l’Alma, 75008", lat:48.8633, lon:2.3018, category:"Embarcadère", note:"Arriver en avance pour retrouver le bon bateau et l’accès à l’embarcadère.", selected:true },
         { id:"sun-cruise", start:"15:30", end:"16:30", title:"Croisière en bateau-mouche", place:"Départ et retour au Port de la Conférence", lat:48.8633, lon:2.3018, category:"Croisière", note:"Durée d’environ une heure selon la rotation réservée. Le tracé sur la Seine n’est pas simulé sur la carte.", selected:true },
-        { id:"sun-trocadero", start:"16:30", end:"17:55", title:"Promenade vers le Trocadéro", place:"Jardins du Trocadéro · 75016", lat:48.8628, lon:2.2875, category:"Zone de balade", kind:"zone", radius:330, note:"Rejoindre l’esplanade, profiter du panorama et se placer avant le scintillement.", selected:true },
+        { id:"sun-trocadero", start:"16:30", end:"17:55", title:"Promenade vers le Trocadéro", place:"Jardins du Trocadéro · 75016", lat:48.8628, lon:2.2875, category:"Zone de balade", kind:"zone", radius:330, breakBefore:true, note:"Après la croisière, rejoindre l’esplanade, profiter du panorama et se placer avant le scintillement.", selected:true },
         { id:"sun-sparkle", start:"18:00", end:"18:05", title:"Scintillement de la Tour Eiffel", place:"Esplanade du Trocadéro · vue sur la Tour Eiffel", lat:48.8628, lon:2.2875, category:"Moment photo", note:"La Tour Eiffel scintille cinq minutes au début de chaque heure après la tombée de la nuit.", selected:true },
         { id:"sun-dinner", start:"18:15", end:"19:15", title:"Dîner dans le quartier", place:"Trocadéro / Passy · adresse à choisir", lat:48.8631, lon:2.2869, category:"Dîner", kind:"zone", radius:260, note:"Choisir un restaurant dans le secteur pour éviter un détour avant le retour à l’hôtel.", selected:true },
         { id:"sun-hotel-bags", start:"19:15", end:"20:15", title:"Retour à l’hôtel & récupération des affaires", place:"Hôtel Léonard de Vinci · 22 rue des Trois Bornes", lat:48.8664, lon:2.3727, category:"Bagages", breakBefore:true, note:"Retour en métro ou taxi ; garder une marge pour le trajet et la récupération des bagages.", selected:true },
@@ -92,6 +92,11 @@
     return p.length === 2 ? p[0] * 60 + p[1] : null;
   }
   function day() { return DAYS[state.dayIndex]; }
+  function todayISO() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
+  function routeOriginForSelectedDay() { return day().date === todayISO() ? state.location : null; }
   function currentThemeIsDark() {
     return state.theme === "dark" || (state.theme === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
   }
@@ -99,7 +104,8 @@
     try {
       const payload = {
         theme: state.theme, mode: state.mode, dayIndex: state.dayIndex,
-        stops: DAYS.map(d => d.stops.map(s => ({ id:s.id, selected:s.selected, done:!!s.done })))
+        stops: DAYS.map(d => d.stops.map(s => ({ id:s.id, selected:s.selected, done:!!s.done }))),
+        customStops: DAYS.map(d => d.stops.filter(s => s.custom).map(s => ({ ...s })))
       };
       localStorage.setItem("spaniel-state-v1", JSON.stringify(payload));
     } catch (e) { /* stockage local optionnel */ }
@@ -121,6 +127,26 @@
               if (typeof found.done === "boolean") s.done = found.done;
             }
           });
+        });
+      }
+      if (Array.isArray(saved.customStops)) {
+        DAYS.forEach((d, di) => {
+          const custom = Array.isArray(saved.customStops[di]) ? saved.customStops[di] : [];
+          custom.forEach(s => {
+            if (!s || typeof s.id !== "string" || d.stops.some(existing => existing.id === s.id)) return;
+            const lat = Number(s.lat), lon = Number(s.lon);
+            d.stops.push({
+              id:s.id, title:String(s.title || "Étape personnelle").slice(0,100),
+              place:String(s.place || "").slice(0,180), note:String(s.note || "").slice(0,240),
+              start:/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start || "") ? s.start : "",
+              end:/^([01]\d|2[0-3]):[0-5]\d$/.test(s.end || "") ? s.end : "",
+              category:"Ajout personnel", custom:true,
+              lat:Number.isFinite(lat) && Math.abs(lat)<=90 ? lat : null,
+              lon:Number.isFinite(lon) && Math.abs(lon)<=180 ? lon : null,
+              selected:!!s.selected, done:!!s.done
+            });
+          });
+          d.stops.sort((a,b) => (parseMinutes(a.start) ?? 9999) - (parseMinutes(b.start) ?? 9999));
         });
       }
     } catch (e) { /* état illisible : valeurs initiales */ }
@@ -186,28 +212,141 @@
     }, 0);
     $("#calendar-summary").innerHTML = "<span>" + active + " arrêts sélectionnés · " + zones + " zones de balade</span><span>" + formatDuration(durations * 60) + " au programme</span>";
     $("#calendar-total").textContent = total + " étapes";
-    $("#timeline").innerHTML = d.stops.map((s, index) => {
+    $("#timeline").innerHTML = d.stops.map(s => {
       const colour = s.color || d.color;
       const selected = !!s.selected;
       const done = !!s.done;
+      const hasGeo = Number.isFinite(s.lat) && Number.isFinite(s.lon);
       const time = s.start ? '<strong>' + escapeHtml(s.start) + '</strong><small>' + escapeHtml(s.end || "") + '</small>' : '<strong>—</strong>';
       const kind = s.category || "Étape";
-      const hasGeo = Number.isFinite(s.lat) && Number.isFinite(s.lon);
       return '<article class="event-block" id="event-' + escapeHtml(s.id) + '" style="--event-color:' + colour + '">' +
         '<div class="event-time">' + time + '<i aria-hidden="true"></i></div>' +
         '<div class="event-card' + (!selected ? ' is-excluded' : '') + (done ? ' is-done' : '') + '" data-focus="' + escapeHtml(s.id) + '">' +
           '<div class="event-copy"><span class="event-kind">' + escapeHtml(kind) + (s.kind === "zone" ? " · point indicatif" : "") + '</span>' +
             '<strong class="event-title">' + escapeHtml(s.title) + '</strong>' +
             '<span class="event-place">' + escapeHtml(s.place || "Lieu à préciser") + '</span>' +
-            '<p class="event-note">' + escapeHtml(s.note || "") + '</p>' +
+            (s.note ? '<p class="event-note">' + escapeHtml(s.note) + '</p>' : "") +
             (s.breakBefore ? '<span class="event-tag">↗ Transfert séparé du parcours piéton</span>' : '') +
+            (!hasGeo ? '<span class="event-tag">Position non définie · hors tracé</span>' : '') +
           '</div>' +
           '<div class="event-toggles">' +
             '<label class="route-toggle" title="Inclure cet arrêt dans le trajet"><input type="checkbox" data-select="' + escapeHtml(s.id) + '" ' + (selected ? "checked" : "") + (hasGeo ? "" : " disabled") + ' aria-label="Inclure ' + escapeHtml(s.title) + ' dans le trajet"><span></span></label>' +
             '<button class="done-toggle' + (done ? ' is-done' : '') + '" type="button" data-done="' + escapeHtml(s.id) + '" title="' + (done ? "Marquer comme non visité" : "Marquer comme visité") + '" aria-label="' + (done ? "Marquer comme non visité" : "Marquer comme visité") + '">' + (done ? "✓" : "○") + '</button>' +
+            (s.custom ? '<button class="remove-stop" type="button" data-delete="' + escapeHtml(s.id) + '" aria-label="Supprimer ' + escapeHtml(s.title) + '" title="Supprimer cet arrêt">×</button>' : '') +
           '</div>' +
         '</div></article>';
     }).join("");
+  }
+
+  function renderNextStop() {
+    const host = $("#next-stop-card");
+    if (!host) return;
+    const d = day(), now = new Date(), isToday = d.date === todayISO();
+    const nowMin = now.getHours()*60 + now.getMinutes();
+    const active = d.stops.filter(s => s.selected && !s.done && s.start);
+    let current = null, next = null;
+    active.forEach(s => {
+      const start = parseMinutes(s.start), end = parseMinutes(s.end) ?? (start == null ? null : start + 30);
+      if (isToday && start != null && end != null && start <= nowMin && nowMin < end) current = s;
+      else if (!next && (!isToday || start == null || start > nowMin)) next = s;
+    });
+    const target = current || next;
+    if (!target) {
+      host.innerHTML = '<div class="next-stop-empty"><span class="next-stop-icon">✓</span><div><strong>' +
+        (active.length ? "Plus d’étape à venir aujourd’hui" : "Aucune étape sélectionnée") +
+        '</strong><small>Tu peux modifier le programme ou ajouter un arrêt.</small></div></div>';
+      host.classList.remove("is-current");
+      return;
+    }
+    const label = current ? "EN COURS" : "PROCHAINE ÉTAPE";
+    host.classList.toggle("is-current", !!current);
+    host.innerHTML = '<div class="next-stop-icon">' + (current ? "●" : "↗") + '</div><div class="next-stop-copy"><span class="eyebrow">' + label +
+      '</span><strong>' + escapeHtml(target.title) + '</strong><small>' + escapeHtml(target.start || "") +
+      (target.end ? " – " + escapeHtml(target.end) : "") + (target.place ? " · " + escapeHtml(target.place) : "") +
+      '</small></div><button type="button" class="small-button" data-next-focus="' + escapeHtml(target.id) + '" aria-label="Afficher cette étape sur la carte">Voir</button>';
+  }
+
+  function geocodePersonalStop(query) {
+    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=fr&q=" + encodeURIComponent(query);
+    return fetch(url, {
+      headers: { "Accept-Language": "fr" },
+      signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined
+    }).then(response => {
+      if (!response.ok) throw new Error("Géolocalisation indisponible");
+      return response.json();
+    }).then(rows => {
+      if (!Array.isArray(rows) || !rows.length) return null;
+      const lat = Number(rows[0].lat), lon = Number(rows[0].lon);
+      return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon, label: rows[0].display_name || query } : null;
+    });
+  }
+
+  async function submitPersonalStop(event) {
+    event.preventDefault();
+    const form = $("#stop-form"), status = $("#stop-form-status"), data = new FormData(form);
+    const title = String(data.get("title") || "").trim();
+    const place = String(data.get("place") || "").trim();
+    const note = String(data.get("note") || "").trim();
+    const start = String(data.get("start") || "").trim();
+    const end = String(data.get("end") || "").trim();
+    if (!title) { status.textContent = "Indique le nom de l’étape."; form.elements.title.focus(); return; }
+    if ((start && parseMinutes(start) == null) || (end && parseMinutes(end) == null)) { status.textContent = "Vérifie les horaires."; return; }
+    if (start && end && parseMinutes(end) <= parseMinutes(start)) { status.textContent = "L’heure de fin doit être après l’heure de début."; return; }
+    let geo = null;
+    if (place) {
+      status.textContent = "Recherche de l’adresse…";
+      try { geo = await geocodePersonalStop(place); }
+      catch (error) { status.textContent = "Adresse non localisée. L’arrêt sera ajouté au calendrier sans point GPS."; }
+    }
+    const id = "custom-" + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2,8));
+    day().stops.push({
+      id, title, place, note:note || (geo ? "Étape ajoutée au programme." : "Adresse à localiser pour l’ajouter au tracé."),
+      start, end, category:"Ajout personnel", custom:true,
+      lat:geo ? geo.lat : null, lon:geo ? geo.lon : null,
+      selected:!!geo, done:false
+    });
+    day().stops.sort((a,b) => (parseMinutes(a.start) ?? 9999) - (parseMinutes(b.start) ?? 9999));
+    saveState();
+    $("#stop-dialog").close();
+    form.reset();
+    status.textContent = "";
+    renderHeading(); renderTimeline(); renderNextStop(); renderMap();
+    calculateRoute(routeOriginForSelectedDay());
+    if (geo) showToast("Arrêt ajouté et localisé.");
+    else showToast("Arrêt ajouté au calendrier ; son adresse reste à localiser.");
+  }
+
+  function removePersonalStop(id) {
+    const d = day(), stop = d.stops.find(s => s.id === id);
+    if (!stop || !stop.custom) return;
+    if (!window.confirm("Supprimer l’arrêt « " + stop.title + " » ?")) return;
+    d.stops = d.stops.filter(s => s.id !== id);
+    saveState();
+    renderHeading(); renderTimeline(); renderNextStop(); renderMap();
+    calculateRoute(routeOriginForSelectedDay());
+    showToast("Arrêt supprimé.");
+  }
+
+  function exportDayCalendar() {
+    const d = day(), entries = d.stops.filter(s => s.start);
+    if (!entries.length) { showToast("Aucune étape avec horaire à exporter."); return; }
+    const pad = n => String(n).padStart(2,"0");
+    const escapeICS = value => String(value || "").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");
+    const stamp = new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
+    const events = entries.map(s => {
+      const start = d.date.replace(/-/g,"") + "T" + s.start.replace(":","") + "00";
+      let end = s.end;
+      if (!end) { const mins = (parseMinutes(s.start) || 0) + 30; end = pad(Math.floor(mins/60)%24) + ":" + pad(mins%60); }
+      const finish = d.date.replace(/-/g,"") + "T" + end.replace(":","") + "00";
+      const uid = escapeICS(s.id) + "@spaniel";
+      return "BEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTAMP:" + stamp + "\r\nDTSTART:" + start + "\r\nDTEND:" + finish +
+        "\r\nSUMMARY:" + escapeICS(s.title) + "\r\nLOCATION:" + escapeICS(s.place) + "\r\nDESCRIPTION:" + escapeICS(s.note) + "\r\nEND:VEVENT";
+    }).join("\r\n");
+    const blob = new Blob(["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SPANIEL//Paris itinerary//FR\r\nCALSCALE:GREGORIAN\r\n" + events + "\r\nEND:VCALENDAR"], {type:"text/calendar;charset=utf-8"});
+    const url = URL.createObjectURL(blob), link = document.createElement("a");
+    link.href = url; link.download = "spaniel-" + d.date + ".ics"; document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url),1000);
+    showToast("Calendrier exporté au format .ics.");
   }
 
   function formatDistance(m) {
@@ -455,8 +594,9 @@
     renderTabs();
     renderHeading();
     renderTimeline();
+    renderNextStop();
     renderMap();
-    calculateRoute(state.location || null);
+    calculateRoute(routeOriginForSelectedDay());
     fitMap();
   }
 
@@ -469,7 +609,7 @@
     renderHeading();
     renderTimeline();
     renderMap();
-    calculateRoute(state.location || null);
+    calculateRoute(routeOriginForSelectedDay());
   }
 
   function toggleDone(id) {
@@ -480,7 +620,7 @@
     renderHeading();
     renderTimeline();
     renderMap();
-    calculateRoute(state.location || null);
+    calculateRoute(routeOriginForSelectedDay());
     showToast(stop.done ? "Étape marquée comme visitée." : "Étape réintégrée au parcours.");
   }
 
@@ -588,7 +728,7 @@
     $("#travel-mode").value = value;
     $("#mobile-mode").value = value;
     saveState();
-    calculateRoute(state.location || null);
+    calculateRoute(routeOriginForSelectedDay());
   }
 
   function bindEvents() {
@@ -601,11 +741,14 @@
       if (input) toggleStop(input.dataset.select,input.checked);
     });
     $("#timeline").addEventListener("click",event => {
+      const remove = event.target.closest("[data-delete]");
+      if (remove) { removePersonalStop(remove.dataset.delete); return; }
       const done = event.target.closest("[data-done]");
       if (done) { toggleDone(done.dataset.done); return; }
       const card = event.target.closest("[data-focus]");
       if (card && !event.target.closest(".event-toggles")) focusStop(card.dataset.focus);
     });
+    $("#next-stop-card").addEventListener("click",event => { const next = event.target.closest("[data-next-focus]"); if (next) focusStop(next.dataset.nextFocus); });
     $("#theme-button").addEventListener("click",() => {
       state.theme = state.theme === "auto" ? "dark" : state.theme === "dark" ? "light" : "auto";
       saveState(); applyTheme();
@@ -613,6 +756,11 @@
     const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     if (media && media.addEventListener) media.addEventListener("change",() => { if (state.theme === "auto") applyTheme(); });
     $("#location-button").addEventListener("click",startGps);
+    $("#add-stop").addEventListener("click",() => { $("#stop-form").reset(); $("#stop-form-status").textContent = ""; $("#stop-dialog").showModal(); });
+    $("#close-stop-dialog").addEventListener("click",() => $("#stop-dialog").close());
+    $("#cancel-stop").addEventListener("click",() => $("#stop-dialog").close());
+    $("#stop-form").addEventListener("submit",submitPersonalStop);
+    $("#export-day").addEventListener("click",exportDayCalendar);
     $("#recalc-button").addEventListener("click",recalculateFromLocation);
     $("#mobile-recalc").addEventListener("click",recalculateFromLocation);
     $("#offroute-recalc").addEventListener("click",recalculateFromLocation);
@@ -630,16 +778,17 @@
       target.scrollIntoView({behavior:"smooth",block:"start"});
     }));
     window.addEventListener("resize",() => state.map && state.map.invalidateSize());
+    window.setInterval(renderNextStop,60000);
   }
 
   function renderAll() {
-    renderTabs(); renderHeading(); renderTimeline();
+    renderTabs(); renderHeading(); renderTimeline(); renderNextStop();
     $("#travel-mode").value = state.mode;
     $("#mobile-mode").value = state.mode;
     applyTheme();
     if (state.map) {
       renderMap();
-      calculateRoute();
+      calculateRoute(routeOriginForSelectedDay());
       fitMap();
     }
   }
@@ -648,6 +797,7 @@
   bindEvents();
   initMap();
   renderAll();
+  if ("serviceWorker" in navigator && location.protocol === "https:") { window.addEventListener("load",() => navigator.serviceWorker.register("./service-worker.js").catch(() => {}),{once:true}); }
   window.SPANIEL = {
     days: DAYS,
     recalculate: recalculateFromLocation,
