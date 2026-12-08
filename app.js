@@ -74,6 +74,8 @@
     lastLocationCenter: false
   };
 
+  let editingPersonalStopId = null;
+
   const PALETTE = ["#68d6c3", "#f29a7a", "#bca4f2"];
   const ROUTERS = {
     walk: "https://routing.openstreetmap.de/routed-foot/route/v1/driving/",
@@ -233,7 +235,7 @@
           '<div class="event-toggles">' +
             '<label class="route-toggle" title="Inclure cet arrêt dans le trajet"><input type="checkbox" data-select="' + escapeHtml(s.id) + '" ' + (selected ? "checked" : "") + (hasGeo ? "" : " disabled") + ' aria-label="Inclure ' + escapeHtml(s.title) + ' dans le trajet"><span></span></label>' +
             '<button class="done-toggle' + (done ? ' is-done' : '') + '" type="button" data-done="' + escapeHtml(s.id) + '" title="' + (done ? "Marquer comme non visité" : "Marquer comme visité") + '" aria-label="' + (done ? "Marquer comme non visité" : "Marquer comme visité") + '">' + (done ? "✓" : "○") + '</button>' +
-            (s.custom ? '<button class="remove-stop" type="button" data-delete="' + escapeHtml(s.id) + '" aria-label="Supprimer ' + escapeHtml(s.title) + '" title="Supprimer cet arrêt">×</button>' : '') +
+            (s.custom ? '<button class="edit-stop" type="button" data-edit-stop="' + escapeHtml(s.id) + '" aria-label="Modifier ' + escapeHtml(s.title) + '" title="Modifier cet arrêt">✎</button><button class="remove-stop" type="button" data-delete="' + escapeHtml(s.id) + '" aria-label="Supprimer ' + escapeHtml(s.title) + '" title="Supprimer cet arrêt">×</button>' : '') +
           '</div>' +
         '</div></article>';
     }).join("");
@@ -269,6 +271,27 @@
 
   const personalGeoCache = new Map();
   let lastPersonalGeocodeAt = 0;
+  function openPersonalStopDialog(id) {
+    const form = $("#stop-form");
+    form.reset();
+    $("#stop-form-status").textContent = "";
+    editingPersonalStopId = id || null;
+    const existing = editingPersonalStopId ? day().stops.find(s => s.id === editingPersonalStopId && s.custom) : null;
+    if (existing) {
+      form.elements.title.value = existing.title || "";
+      form.elements.start.value = existing.start || "";
+      form.elements.end.value = existing.end || "";
+      form.elements.place.value = existing.place || "";
+      form.elements.note.value = existing.note || "";
+      $("#stop-dialog-title").textContent = "Modifier un arrêt";
+      form.querySelector('button[type="submit"]').textContent = "Enregistrer les modifications";
+    } else {
+      $("#stop-dialog-title").textContent = "Ajouter un arrêt";
+      form.querySelector('button[type="submit"]').textContent = "Enregistrer l’arrêt";
+    }
+    $("#stop-dialog").showModal();
+  }
+
   function geocodePersonalStop(query) {
     const key = String(query || "").trim().toLocaleLowerCase("fr");
     if (personalGeoCache.has(key)) return Promise.resolve(personalGeoCache.get(key));
@@ -297,6 +320,7 @@
   async function submitPersonalStop(event) {
     event.preventDefault();
     const form = $("#stop-form"), status = $("#stop-form-status"), data = new FormData(form);
+    const submitButton = form.querySelector('button[type="submit"]');
     const title = String(data.get("title") || "").trim();
     const place = String(data.get("place") || "").trim();
     const note = String(data.get("note") || "").trim();
@@ -306,28 +330,35 @@
     if ((start && parseMinutes(start) == null) || (end && parseMinutes(end) == null)) { status.textContent = "Vérifie les horaires."; return; }
     if (end && !start) { status.textContent = "Indique l’heure de début avant l’heure de fin."; return; }
     if (start && end && parseMinutes(end) <= parseMinutes(start)) { status.textContent = "L’heure de fin doit être après l’heure de début."; return; }
+    const existing = editingPersonalStopId ? day().stops.find(s => s.id === editingPersonalStopId && s.custom) : null;
+    if (editingPersonalStopId && !existing) { status.textContent = "Cet arrêt n’existe plus dans le programme."; return; }
+    submitButton.disabled = true;
     let geo = null;
     if (place) {
       status.textContent = "Recherche de l’adresse…";
       try { geo = await geocodePersonalStop(place); }
-      catch (error) { status.textContent = "Adresse non localisée. L’arrêt sera ajouté au calendrier sans point GPS."; }
+      catch (error) { status.textContent = "Adresse non localisée. L’arrêt restera au calendrier sans point GPS."; }
     }
-    const id = "custom-" + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2,8));
-    day().stops.push({
+    const id = existing ? existing.id : "custom-" + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2,8));
+    const updated = {
       id, title, place, note:note || (geo ? "Étape ajoutée au programme." : "Adresse à localiser pour l’ajouter au tracé."),
       start, end, category:"Ajout personnel", custom:true,
       lat:geo ? geo.lat : null, lon:geo ? geo.lon : null,
-      selected:!!geo, done:false
-    });
+      selected:!!geo, done:existing ? !!existing.done : false
+    };
+    if (existing) Object.assign(existing,updated);
+    else day().stops.push(updated);
     day().stops.sort((a,b) => (parseMinutes(a.start) ?? 9999) - (parseMinutes(b.start) ?? 9999));
     saveState();
     $("#stop-dialog").close();
     form.reset();
     status.textContent = "";
+    editingPersonalStopId = null;
+    submitButton.disabled = false;
     renderHeading(); renderTimeline(); renderNextStop(); renderMap();
     calculateRoute(routeOriginForSelectedDay());
-    if (geo) showToast("Arrêt ajouté et localisé.");
-    else showToast("Arrêt ajouté au calendrier ; son adresse reste à localiser.");
+    if (geo) showToast(existing ? "Arrêt modifié et localisé." : "Arrêt ajouté et localisé.");
+    else showToast(existing ? "Arrêt modifié au calendrier ; adresse non localisée." : "Arrêt ajouté au calendrier ; son adresse reste à localiser.");
   }
 
   function removePersonalStop(id) {
@@ -655,9 +686,21 @@
     }
   }
 
+  function setLocationButton(active) {
+    const button = $("#location-button");
+    if (!button) return;
+    button.innerHTML = "◎ <span>" + (active ? "GPS actif" : "Ma position") + "</span>";
+    button.title = active ? "Désactiver le suivi GPS" : "Activer ma position";
+    button.setAttribute("aria-label",button.title);
+  }
+
   function gpsError(error) {
     const status = $("#gps-indicator");
     status.classList.remove("is-on");
+    state.location = null;
+    state.userLayer && state.userLayer.clearLayers();
+    $("#offroute-banner").hidden = true;
+    setLocationButton(state.watchId != null);
     const text = error && error.code === 1 ? "Localisation refusée" : error && error.code === 2 ? "Position indisponible" : "Délai GPS dépassé";
     status.querySelector("span").textContent = text;
     showToast(error && error.code === 1 ? "Autorise la localisation dans les réglages du navigateur." : "Le GPS n’a pas pu obtenir une position fiable.");
@@ -669,6 +712,7 @@
     const status = $("#gps-indicator");
     status.classList.add("is-on");
     status.querySelector("span").textContent = "GPS actif · ±" + Math.round(state.location.accuracy) + " m";
+    setLocationButton(true);
     drawUserMarker();
     if (!state.lastLocationCenter && state.map) {
       state.map.setView([state.location.lat,state.location.lon],15);
@@ -720,6 +764,7 @@
       state.userLayer && state.userLayer.clearLayers();
       $("#gps-indicator").classList.remove("is-on");
       $("#gps-indicator").querySelector("span").textContent = "Localisation inactive";
+      setLocationButton(false);
       $("#offroute-banner").hidden = true;
       showToast("Suivi GPS désactivé.");
       return;
@@ -755,6 +800,8 @@
       if (input) toggleStop(input.dataset.select,input.checked);
     });
     $("#timeline").addEventListener("click",event => {
+      const edit = event.target.closest("[data-edit-stop]");
+      if (edit) { openPersonalStopDialog(edit.dataset.editStop); return; }
       const remove = event.target.closest("[data-delete]");
       if (remove) { removePersonalStop(remove.dataset.delete); return; }
       const done = event.target.closest("[data-done]");
@@ -770,9 +817,9 @@
     const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     if (media && media.addEventListener) media.addEventListener("change",() => { if (state.theme === "auto") applyTheme(); });
     $("#location-button").addEventListener("click",startGps);
-    $("#add-stop").addEventListener("click",() => { $("#stop-form").reset(); $("#stop-form-status").textContent = ""; $("#stop-dialog").showModal(); });
-    $("#close-stop-dialog").addEventListener("click",() => $("#stop-dialog").close());
-    $("#cancel-stop").addEventListener("click",() => $("#stop-dialog").close());
+    $("#add-stop").addEventListener("click",() => openPersonalStopDialog(null));
+    $("#close-stop-dialog").addEventListener("click",() => { editingPersonalStopId = null; $("#stop-dialog").close(); });
+    $("#cancel-stop").addEventListener("click",() => { editingPersonalStopId = null; $("#stop-dialog").close(); });
     $("#stop-form").addEventListener("submit",submitPersonalStop);
     $("#export-day").addEventListener("click",exportDayCalendar);
     $("#recalc-button").addEventListener("click",recalculateFromLocation);
