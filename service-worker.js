@@ -1,4 +1,4 @@
-const CACHE_NAME = "spaniel-shell-v11";
+const CACHE_NAME = "spaniel-shell-v12";
 const SHELL = [
   "./", "./index.html", "./styles.css", "./app.js", "./data.js", "./logic.js", "./basemap.js",
   "./icon.svg", "./favicon.svg", "./favicon.ico", "./manifest.webmanifest",

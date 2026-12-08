@@ -33,7 +33,7 @@ const SIM_SPEEDS = [1, 60];
 const state = {
   dayIndex: 0, mode: "walk", themePref: "auto", theme: "light",
   zonesVisible: true, autoReroute: true, basemapPref: "auto", basemap: "dark", viewMode: "top",
-  view: "itinerary", filter: "all", selectedId: null, sheet: "peek", panelCollapsed: false,
+  appView: "map", calRange: "all", view: "itinerary", filter: "all", selectedId: null, sheet: "peek", panelCollapsed: false,
   nowCompact: false, navUi: true, preNavView: null, navTarget: null,
   run: { active: false, dayIndex: 0, sim: null },
   gps: { watchId: null, pending: false, position: null, follow: false, startedByRun: false, pendingManual: false, heading: null, speed: null, previous: null, trail: [] },
@@ -42,6 +42,7 @@ const state = {
   map: null, styleReady: false, buildings: false, markers: [], tips: [], hoverPopup: null, userMarker: null, navBearing: null
 };
 const routeCache = new Map();
+const pad2 = n => String(n).padStart(2, "0");
 let editingStopId = null;
 const SHEET = { peek: 160, half: 420, full: 700 };
 
@@ -315,11 +316,28 @@ function syncBuildings() {
 
 /* ---- cadrage : les zones masquées par le panneau ou la feuille sont exclues */
 
+/** Marges de sécurité (encoche, barre d’accueil d’iPhone) en pixels, mesurées une fois par taille d’écran. */
+let safeCache = null;
+function safeInset(side) {
+  if (!safeCache) {
+    safeCache = {};
+    ["t", "r", "b", "l"].forEach(name => {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;left:0;top:0;width:0;visibility:hidden;pointer-events:none;height:var(--safe-" + name + ")";
+      document.body.appendChild(probe);
+      safeCache[name] = probe.offsetHeight;
+      probe.remove();
+    });
+  }
+  return safeCache[side] || 0;
+}
+
 function mapInsets() {
   if (isDesktop()) {
     const panelW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--panel-w")) || 408;
-    const left = state.panelCollapsed ? 72 : panelW + 12 + 56;
-    return { top: state.run.active ? 210 : 84, right: 72, bottom: 120, left };
+    const safe = safeInset;
+    const left = (state.panelCollapsed ? 72 : panelW + 12 + 56) + safe("l");
+    return { top: (state.run.active ? 210 : 84) + safe("t"), right: 72 + safe("r"), bottom: 120 + safe("b"), left };
   }
   if (navMode()) {
     const banner = $("#nav-banner").getBoundingClientRect(), card = $("#nav-card");
@@ -327,7 +345,7 @@ function mapInsets() {
   }
   const nowCard = $("#now-card");
   const nowH = nowCard && !nowCard.hidden ? nowCard.offsetHeight + 8 : 0;
-  return { top: 70 + nowH + 40, right: 76, bottom: SHEET[state.sheet] + 84, left: 36 };
+  return { top: 70 + nowH + 40 + safeInset("t"), right: 76 + safeInset("r"), bottom: SHEET[state.sheet] + 84, left: 36 + safeInset("l") };
 }
 
 /** En navigation 3D qui suit la position, le curseur se place dans le tiers inférieur de l’écran. */
@@ -940,6 +958,7 @@ function beginRun(index, sim) {
   document.body.classList.add("is-live");
   if (state.dayIndex !== index) { state.dayIndex = index; state.selectedId = null; }
   state.navUi = true;
+  setAppView("map");
   if (!isDesktop() && state.viewMode !== "nav") { state.preNavView = state.viewMode; state.viewMode = "nav"; }
   if (!sim) startGps({ fromRun: true, follow: state.viewMode === "nav" });
   saveState();
@@ -1025,6 +1044,7 @@ function stopGps() {
   drawMe();
   syncGpsUi();
   if (isLiveDay(day())) scheduleRoute(0);
+  fetchWeather();
 }
 
 function onGpsError(error) {
@@ -1054,6 +1074,7 @@ function onPosition(position, first) {
   drawMe();
   syncGpsUi();
   if (first) {
+    fetchWeather();
     if (g.follow) followCamera({ first: true });
     if (g.pendingManual) { g.pendingManual = false; calculateRoute({ reason: "manual" }); }
     else if (isLiveDay(day())) calculateRoute({ reason: "gps" });
@@ -1102,9 +1123,13 @@ function followMe() {
 function syncGpsUi() {
   const g = state.gps, tracking = g.watchId != null, sim = !!state.run.sim;
   const locate = $("#locate-button");
-  locate.classList.toggle("is-on", tracking && g.follow);
-  locate.setAttribute("aria-pressed", String(tracking && g.follow));
-  locate.title = tracking ? (g.follow ? "Position suivie" : "Recentrer sur ma position") : "Ma position";
+  const following = tracking && g.follow, stateName = g.pending ? "locating" : following ? "following" : tracking ? "off-center" : "idle";
+  locate.dataset.state = stateName;
+  locate.classList.toggle("is-on", following);
+  locate.setAttribute("aria-pressed", String(following));
+  const label = { idle: "Me localiser", locating: "Recherche de ta position…", following: "Position suivie", "off-center": "Recentrer sur ma position" }[stateName];
+  locate.title = label + " (L)"; locate.setAttribute("aria-label", label);
+  $("#locate-ico use").setAttribute("href", following ? "#i-locate-fixed" : "#i-locate");
   $("#switch-gps").checked = tracking || g.pending;
   let text = "Désactivé";
   if (g.pending) text = "Recherche de ta position…";
@@ -1202,45 +1227,51 @@ function renderSummary() {
 
 /* -------------------------------------------------------------------------- agenda */
 
-function calendarHtml(dayIndexes, multi) {
-  const hh = multi ? 64 : 58, range = agendaRange(dayIndexes.map(i => DAYS[i].stops)), hours = range.to - range.from;
+function calendarHtml(dayIndexes, opts = {}) {
+  const full = !!opts.full, hh = opts.hh || 58, range = agendaRange(dayIndexes.map(i => DAYS[i].stops)), hours = range.to - range.from;
   const todayIso = isoDate(now()), nm = nowMin();
-  const head = multi ? '<div class="cal-days" style="grid-template-columns:44px repeat(' + dayIndexes.length + ',minmax(0,1fr))"><span></span>' + dayIndexes.map(i => {
-    const d = DAYS[i];
-    return '<div class="' + (d.date === todayIso ? "is-today" : "") + '"><small>' + esc(d.short) + "</small><b>" + esc(d.number) + "</b></div>";
+  const head = full ? '<div class="cal-days" style="grid-template-columns:var(--hcol) repeat(' + dayIndexes.length + ',minmax(0,1fr))"><span></span>' + dayIndexes.map(i => {
+    const d = DAYS[i], wxDay = weatherForDate(d.date);
+    return '<button type="button" class="cal-dayhead' + (d.date === todayIso ? " is-today" : "") + (i === state.dayIndex ? " is-active" : "") + '" data-g="cal-day" data-day="' + i + '" aria-label="' + esc(d.name) + '"><small>' + esc(d.short) + "</small><b>" + esc(d.number) + "</b>" +
+      (wxDay ? '<span class="cal-wx" title="' + esc(wxDay.label) + '">' + ico(wxDay.icon) + wxDay.max + "° <i>" + wxDay.min + "°</i></span>" : "") + '<em>' + esc(d.theme || "") + "</em></button>";
   }).join("") + "</div>" : "";
   let hoursCol = '<div class="cal-hours">';
   for (let h = range.from; h <= range.to; h++) hoursCol += '<span style="top:' + (h - range.from) * hh + 'px">' + (h < 24 ? h + " h" : "") + "</span>";
   hoursCol += "</div>";
   const untimed = [];
   const cols = dayIndexes.map(i => {
-    const d = DAYS[i], lay = layoutDayEvents(d.stops), color = dayColor(i), nums = numbering(d), status = isLiveDay(d) ? getDayStatus(d.stops, nm) : null;
-    lay.untimed.forEach(s => untimed.push({ s, color }));
+    const d = DAYS[i], lay = layoutDayEvents(d.stops), color = dayColor(i), status = isLiveDay(d) ? getDayStatus(d.stops, nm) : null;
+    lay.untimed.forEach(s => untimed.push({ s, color, i }));
     const events = lay.blocks.map(b => {
       const s = b.stop, top = (b.start - range.from * 60) / 60 * hh, height = Math.max(16, (b.end - b.start) / 60 * hh - 2), flag = stopFlag(s, status);
-      const cls = ["cal-event", s.kind === "zone" ? "is-zone" : "", !hasGeo(s) || !s.selected ? "is-off" : "", s.done ? "is-done" : "", flag === "current" ? "is-current" : "", state.selectedId === s.id ? "is-selected" : "", height < 34 ? "is-short" : ""].join(" ").replace(/\s+/g, " ");
+      const cls = ["cal-event", s.kind === "zone" ? "is-zone" : "", !hasGeo(s) || !s.selected ? "is-off" : "", s.done ? "is-done" : "", flag === "current" ? "is-current" : "", state.selectedId === s.id ? "is-selected" : "", height < (full ? 46 : 34) ? "is-short" : ""].join(" ").replace(/\s+/g, " ");
       const time = formatClock(b.start) + (b.explicitEnd ? " – " + formatClock(b.end) : "");
-      return '<button type="button" class="' + cls + '" data-act="agenda-event" data-id="' + esc(s.id) + '" data-day="' + i + '" style="--c:' + color + ";top:" + top + "px;height:" + height + "px;left:calc(" + (b.col / b.cols * 100) + "% + 2px);width:calc(" + (100 / b.cols) + '% - 4px)">' +
+      return '<button type="button" class="' + cls + '" data-act="agenda-event" data-g="cal-event" data-id="' + esc(s.id) + '" data-day="' + i + '" title="' + esc(s.title + " · " + time) + '" style="--c:' + color + ";top:" + top + "px;height:" + height + "px;left:calc(" + (b.col / b.cols * 100) + "% + 2px);width:calc(" + (100 / b.cols) + '% - 4px)">' +
         "<strong>" + esc(s.title) + "</strong><small>" + time + "</small>" + (height >= 62 && s.place ? "<small>" + esc(s.place.split(" · ")[0]) + "</small>" : "") + "</button>";
     }).join("");
     const nowLine = d.date === todayIso && nm >= range.from * 60 && nm <= range.to * 60 ? '<div class="cal-now" data-now style="top:' + (nm - range.from * 60) / 60 * hh + 'px"></div>' : "";
-    return '<div class="cal-col" data-col="' + i + '" style="height:' + hours * hh + 'px">' + events + nowLine + "</div>";
+    return '<div class="cal-col' + (full && i === state.dayIndex && dayIndexes.length > 1 ? " is-active" : "") + '" data-col="' + i + '" style="height:' + hours * hh + 'px">' + events + nowLine + "</div>";
   }).join("");
-  const allday = untimed.length ? '<div class="cal-allday">' + untimed.map(u => '<button type="button" class="cal-chip" data-act="agenda-event" data-id="' + esc(u.s.id) + '" data-day="' + dayIndexes[0] + '" style="--c:' + u.color + '">' + esc(u.s.title) + " · sans horaire</button>").join("") + "</div>" : "";
-  return '<div class="cal' + (multi ? " multi" : "") + '" style="--hh:' + hh + "px;--ncols:" + dayIndexes.length + '">' + head + allday +
+  const allday = untimed.length ? '<div class="cal-allday">' + untimed.map(u => '<button type="button" class="cal-chip" data-act="agenda-event" data-g="cal-event" data-id="' + esc(u.s.id) + '" data-day="' + u.i + '" style="--c:' + u.color + '">' + esc(u.s.title) + " · sans horaire</button>").join("") + "</div>" : "";
+  return '<div class="cal' + (full ? " multi" : "") + '" data-hh="' + hh + '" style="--hh:' + hh + "px;--ncols:" + dayIndexes.length + '">' + head + allday +
     '<div class="cal-body" style="--ncols:' + dayIndexes.length + '">' + hoursCol + cols + "</div></div>";
+}
+
+function stopDetailHtml(s, d, dayIdx) {
+  const w = getDayStatus(d.stops, 0).windows.get(s.id);
+  const time = w ? formatClock(w.start) + (w.explicitEnd ? " – " + formatClock(w.end) : "") : "Sans horaire";
+  const geo = hasGeo(s), hour = w ? weatherAt(d.date, Math.floor(w.start / 60)) : null;
+  return '<div class="detail-card" style="--c:' + dayColor(dayIdx) + '"><h3>' + esc(s.title) + "</h3><p><strong>" + time + "</strong>" + (s.kind === "zone" ? " · zone de balade (" + (s.radius || 200) + " m)" : "") + "</p>" +
+    (s.place ? "<p>" + esc(s.place) + "</p>" : "") + (s.note ? "<p>" + esc(s.note) + "</p>" : "") +
+    (hour ? '<p class="detail-wx">' + ico(hour.icon) + "<span>Prévu : " + esc(hour.label.toLowerCase()) + " · " + hour.temp + "°" + (hour.rain != null ? " · pluie " + hour.rain + " %" : "") + "</span></p>" : "") +
+    '<div class="row">' + (geo ? '<button class="btn" type="button" data-act="focus" data-id="' + esc(s.id) + '">' + ico("pin") + "Voir sur la carte</button>" : "") +
+    '<button class="btn" type="button" data-act="done" data-id="' + esc(s.id) + '">' + ico("check") + (s.done ? "Pas encore fait" : "Fait") + "</button></div></div>";
 }
 
 function renderAgendaDetail() {
   const host = $("#agenda-detail"), d = day(), s = d.stops.find(x => x.id === state.selectedId);
   if (!s) { host.innerHTML = '<p class="detail-hint" style="color:var(--muted);font-size:13px;padding:2px 4px">Touche une étape de l’agenda pour voir sa description.</p>'; return; }
-  const w = getDayStatus(d.stops, 0).windows.get(s.id);
-  const time = w ? formatClock(w.start) + (w.explicitEnd ? " – " + formatClock(w.end) : "") : "Sans horaire";
-  const geo = hasGeo(s);
-  host.innerHTML = '<div class="detail-card" style="--c:' + dayColor(state.dayIndex) + '"><h3>' + esc(s.title) + "</h3><p><strong>" + time + "</strong>" + (s.kind === "zone" ? " · zone de balade (" + (s.radius || 200) + " m)" : "") + "</p>" +
-    (s.place ? "<p>" + esc(s.place) + "</p>" : "") + (s.note ? "<p>" + esc(s.note) + "</p>" : "") +
-    '<div class="row">' + (geo ? '<button class="btn" type="button" data-act="focus" data-id="' + esc(s.id) + '">' + ico("pin") + "Voir sur la carte</button>" : "") +
-    '<button class="btn" type="button" data-act="done" data-id="' + esc(s.id) + '">' + ico("check") + (s.done ? "Pas encore fait" : "Fait") + "</button></div></div>";
+  host.innerHTML = stopDetailHtml(s, d, state.dayIndex);
 }
 
 function renderAgenda() {
@@ -1248,16 +1279,16 @@ function renderAgenda() {
   $("#agenda-title").textContent = DAYS[i].name;
   $("#agenda-prev").disabled = i === 0;
   $("#agenda-next").disabled = i === DAYS.length - 1;
-  $("#agenda-day").innerHTML = calendarHtml([i], false);
+  $("#agenda-day").innerHTML = calendarHtml([i], { hh: 58 });
   renderAgendaDetail();
-  if ($("#agenda-dialog").open) $("#agenda-multi-body").innerHTML = calendarHtml(DAYS.map((_, k) => k), true);
+  renderCalendar();
 }
 
 function placeNowLines() {
   $$(".cal-now").forEach(line => line.remove());
   const nm = nowMin(), todayIso = isoDate(now());
   $$(".cal").forEach(cal => {
-    const multi = cal.classList.contains("multi"), hh = multi ? 64 : 58;
+    const hh = Number(cal.dataset.hh) || 58;
     const indexes = $$(".cal-col", cal).map(c => Number(c.dataset.col));
     const range = agendaRange(indexes.map(i => DAYS[i].stops));
     $$(".cal-col", cal).forEach(col => {
@@ -1287,7 +1318,7 @@ function selectStop(id, { fromMap = false, fromAgenda = false } = {}) {
   const same = state.selectedId === id && !fromMap && !fromAgenda;
   state.selectedId = same ? null : id;
   renderList(); renderMarkers(); renderAgenda();
-  if (!state.selectedId) return;
+  if (!state.selectedId || state.appView === "calendar") return;
   if (hasGeo(s)) focusOn(s.lat, s.lon, 16);
   if (!isDesktop() && state.sheet === "peek") setSheet("half");
   if (state.view === "agenda") $("#agenda-detail").scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
@@ -1340,6 +1371,7 @@ function selectDay(index) {
   if (state.view === "agenda") requestAnimationFrame(scrollAgendaToNow);
   fitDay();
   scheduleRoute(0);
+  fetchWeather();
 }
 
 /* ---------------------------------------------------------------- panneau / feuille */
@@ -1447,9 +1479,10 @@ function syncSettingsUi() {
 }
 
 function setMenu(open) {
-  const menu = $("#menu"), button = $("#menu-button");
+  const menu = $("#menu");
   menu.hidden = !open;
-  button.setAttribute("aria-expanded", String(open));
+  [$("#menu-button"), $("#cal-menu-button")].forEach(b => b.setAttribute("aria-expanded", String(open)));
+  if (open && wx.open) setWeatherOpen(false);
 }
 
 function setMode(mode) {
@@ -1572,6 +1605,280 @@ function exportDayCalendar() {
   showToast("Journée exportée au format .ics.");
 }
 
+/* ------------------------------------------------------------------------- météo */
+
+/** Météo Open-Meteo (gratuite, sans clé) : heure par heure à l’endroit de la position, sinon autour de l’itinéraire du jour. */
+const WX_TTL_MS = 15 * 60 * 1000;
+const WX_CODES = [
+  [[0], "Ciel dégagé", "sun"], [[1], "Plutôt dégagé", "partly"], [[2], "Passages nuageux", "partly"], [[3], "Couvert", "cloud"],
+  [[45, 48], "Brouillard", "fog"], [[51, 53, 55, 56, 57], "Bruine", "rain"], [[61, 63, 65, 66, 67], "Pluie", "rain"],
+  [[71, 73, 75, 77, 85, 86], "Neige", "snow"], [[80, 81, 82], "Averses", "rain"], [[95, 96, 99], "Orage", "storm"]
+];
+const wx = { data: null, key: "", spot: null, fetchedAt: 0, loading: false, error: "", open: false };
+
+function wxInfo(code, isDay = 1) {
+  const row = WX_CODES.find(r => r[0].includes(Number(code))) || [[], "Météo indisponible", "cloud"];
+  let icon = row[2];
+  if (!isDay && icon === "sun") icon = "moon"; else if (!isDay && icon === "partly") icon = "partly-night";
+  return { label: row[1], icon: "w-" + icon };
+}
+
+/** Où prendre la météo : la position GPS, sinon le centre des étapes du jour, sinon le centre de Paris. */
+function weatherSpot() {
+  const pos = effectivePosition();
+  if (pos) return { lat: pos.lat, lon: pos.lon, source: "gps", label: "À ta position" };
+  const pts = day().stops.filter(hasGeo);
+  if (pts.length) return { lat: pts.reduce((t, p) => t + p.lat, 0) / pts.length, lon: pts.reduce((t, p) => t + p.lon, 0) / pts.length, source: "day", label: "Autour de l’itinéraire · " + day().name.split(" ")[0] };
+  return { lat: 48.8566, lon: 2.3522, source: "default", label: "Paris" };
+}
+
+async function fetchWeather({ force = false } = {}) {
+  const spot = weatherSpot(), key = spot.lat.toFixed(2) + "," + spot.lon.toFixed(2);
+  wx.spot = spot;
+  if (!force && wx.data && wx.key === key && Date.now() - wx.fetchedAt < WX_TTL_MS) { renderWeather(); return; }
+  if (wx.loading) return;
+  wx.loading = true; wx.error = ""; renderWeather();
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + spot.lat.toFixed(3) + "&longitude=" + spot.lon.toFixed(3) +
+    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation,is_day" +
+    "&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+    "&forecast_days=16&timezone=auto&wind_speed_unit=kmh";
+  try {
+    const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(10000) : undefined;
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error("meteo_" + response.status);
+    const data = await response.json();
+    if (!data || !data.current || !data.hourly || !Array.isArray(data.hourly.time)) throw new Error("meteo_format");
+    wx.data = data; wx.key = key; wx.fetchedAt = Date.now();
+  } catch (error) {
+    wx.error = wx.data ? "Mise à jour impossible : dernière météo connue affichée." : "Météo indisponible pour le moment. Vérifie ta connexion.";
+  } finally {
+    wx.loading = false;
+    renderWeather();
+    renderAgenda();
+  }
+}
+
+/** Les prochaines heures (à partir de l’heure courante du lieu). */
+function weatherHours(count = 12) {
+  const d = wx.data; if (!d) return [];
+  const h = d.hourly, nowSlot = String((d.current && d.current.time) || "").slice(0, 13);
+  let start = h.time.findIndex(t => t.slice(0, 13) >= nowSlot);
+  if (start < 0) start = 0;
+  return h.time.slice(start, start + count).map((t, i) => {
+    const k = start + i, info = wxInfo(h.weather_code[k], h.is_day ? h.is_day[k] : 1);
+    return { time: t, hour: Number(t.slice(11, 13)), date: t.slice(0, 10), temp: Math.round(h.temperature_2m[k]), rain: h.precipitation_probability ? h.precipitation_probability[k] : null, ...info };
+  });
+}
+
+function weatherAt(date, hour) {
+  const d = wx.data; if (!d) return null;
+  const k = d.hourly.time.indexOf(date + "T" + pad2(hour) + ":00");
+  if (k < 0) return null;
+  return { temp: Math.round(d.hourly.temperature_2m[k]), rain: d.hourly.precipitation_probability ? d.hourly.precipitation_probability[k] : null, ...wxInfo(d.hourly.weather_code[k], d.hourly.is_day ? d.hourly.is_day[k] : 1) };
+}
+
+function weatherForDate(date) {
+  const d = wx.data; if (!d || !d.daily) return null;
+  const k = d.daily.time.indexOf(date);
+  if (k < 0) return null;
+  return { max: Math.round(d.daily.temperature_2m_max[k]), min: Math.round(d.daily.temperature_2m_min[k]), rain: d.daily.precipitation_probability_max ? d.daily.precipitation_probability_max[k] : null, ...wxInfo(d.daily.weather_code[k], 1) };
+}
+
+function weatherSummary(hours) {
+  const c = wx.data.current;
+  if (Number(c.precipitation) > 0.1) return "Il pleut en ce moment.";
+  const wet = hours.slice(1).find(h => h.rain != null && h.rain >= 50);
+  if (wet) return "Pluie probable vers " + wet.hour + " h (" + wet.rain + " %).";
+  const temps = hours.map(h => h.temp);
+  return "Pas de pluie prévue dans les " + hours.length + " prochaines heures · de " + Math.min(...temps) + "° à " + Math.max(...temps) + "°.";
+}
+
+function renderWeather() {
+  const d = wx.data, chips = $$(".weather-chip");
+  chips.forEach(chip => {
+    const icon = chip.querySelector(".wx-ico use"), temp = chip.querySelector(".wx-temp");
+    if (d) {
+      const info = wxInfo(d.current.weather_code, d.current.is_day);
+      icon.setAttribute("href", "#i-" + info.icon); temp.textContent = Math.round(d.current.temperature_2m) + "°";
+      chip.setAttribute("aria-label", "Météo : " + info.label.toLowerCase() + ", " + Math.round(d.current.temperature_2m) + " degrés. Voir les prochaines heures");
+    } else { temp.textContent = wx.loading ? "…" : "–"; }
+    chip.classList.toggle("is-loading", wx.loading);
+  });
+  const pop = $("#weather-pop");
+  if (pop.hidden) return;
+  const spot = wx.spot || weatherSpot();
+  let body;
+  if (!d) {
+    body = '<p class="wx-empty">' + esc(wx.loading ? "Recherche de la météo…" : wx.error || "Météo indisponible.") + "</p>";
+  } else {
+    const c = d.current, info = wxInfo(c.weather_code, c.is_day), hours = weatherHours(12);
+    let lastDate = hours.length ? hours[0].date : "";
+    const strip = hours.map((h, i) => {
+      const dayMark = h.date !== lastDate ? '<em>' + esc(new Intl.DateTimeFormat("fr-FR", { weekday: "short" }).format(new Date(h.date + "T12:00:00")).replace(".", "")) + "</em>" : "";
+      lastDate = h.date;
+      return '<li class="wx-hour' + (i === 0 ? " is-now" : "") + '">' + dayMark + "<small>" + (i === 0 ? "Maint." : h.hour + " h") + "</small>" + ico(h.icon) + "<b>" + h.temp + "°</b><span>" + (h.rain != null ? h.rain + " %" : "") + "</span></li>";
+    }).join("");
+    body = '<div class="wx-now">' + ico(info.icon, "wx-big") + '<div><strong>' + Math.round(c.temperature_2m) + "°</strong><span>" + esc(info.label) + '</span></div>' +
+      '<dl><div><dt>' + ico("drop") + '<span class="sr">Humidité</span></dt><dd>' + Math.round(c.relative_humidity_2m) + " %</dd></div><div><dt>" + ico("wind") + '<span class="sr">Vent</span></dt><dd>' + Math.round(c.wind_speed_10m) + " km/h</dd></div><div><dt>Ressenti</dt><dd>" + Math.round(c.apparent_temperature) + "°</dd></div></dl></div>" +
+      '<p class="wx-summary">' + esc(weatherSummary(hours)) + "</p>" +
+      '<ol class="wx-strip" aria-label="Prochaines heures">' + strip + "</ol>" +
+      (wx.error ? '<p class="wx-note">' + esc(wx.error) + "</p>" : "");
+  }
+  const when = wx.fetchedAt ? "Mis à jour à " + new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(new Date(wx.fetchedAt)) : "";
+  pop.innerHTML = '<header class="wx-head"><div><p class="eyebrow">MÉTÉO · PROCHAINES HEURES</p><h2>' + ico(spot.source === "gps" ? "locate-fixed" : "pin") + esc(spot.label) + "</h2></div>" +
+    '<button class="icon-btn small" type="button" data-g="weather-refresh" aria-label="Actualiser la météo" title="Actualiser"' + (wx.loading ? " disabled" : "") + ">" + ico("refresh", wx.loading ? "spin" : "") + "</button>" +
+    '<button class="icon-btn small" type="button" data-g="weather-close" aria-label="Fermer la météo" title="Fermer">' + ico("x") + "</button></header>" + body +
+    '<footer class="wx-foot">' + esc(when) + (when ? " · " : "") + 'Données <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></footer>';
+}
+
+function setWeatherOpen(open) {
+  const pop = $("#weather-pop");
+  wx.open = open;
+  pop.hidden = !open;
+  $$(".weather-chip").forEach(chip => chip.setAttribute("aria-expanded", String(open)));
+  if (open) {
+    setMenu(false); setLayersPop(false);
+    renderWeather();
+    fetchWeather();
+  }
+}
+
+/* ----------------------------------------------------------- Carte / Calendrier */
+
+const wideCalendar = () => window.matchMedia("(min-width: 700px)").matches;
+const calIndexes = () => (state.calRange === "all" && wideCalendar() ? DAYS.map((_, i) => i) : [state.dayIndex]);
+
+function syncAppViewUi() {
+  const cal = state.appView === "calendar";
+  document.body.classList.toggle("view-calendar", cal);
+  $("#calendar-view").hidden = !cal;
+  $("#map").setAttribute("aria-hidden", String(cal));
+  $$("[data-app-view]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.appView === state.appView)));
+  $$("[data-range]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.range === state.calRange)));
+}
+
+function setAppView(view, { scroll = true } = {}) {
+  if (!["map", "calendar"].includes(view)) return;
+  const changed = view !== state.appView;
+  state.appView = view;
+  syncAppViewUi();
+  if (view === "calendar") {
+    setMenu(false); setLayersPop(false);
+    renderCalendar();
+    if (scroll) requestAnimationFrame(scrollCalendarToNow);
+  } else if (changed && state.map) {
+    requestAnimationFrame(() => { state.map.resize(); applyPadding(false); });
+  }
+}
+
+function calTitle(indexes) {
+  if (indexes.length > 1) return "11 – 13 décembre 2026";
+  const d = DAYS[indexes[0]];
+  return d.name + " " + d.date.slice(0, 4);
+}
+
+function renderCalendar() {
+  if (state.appView !== "calendar") return;
+  const indexes = calIndexes(), wide = wideCalendar();
+  const scroll = $("#cal-scroll"), keep = scroll.scrollTop;
+  const range = agendaRange(indexes.map(i => DAYS[i].stops)), hoursSpan = Math.max(1, range.to - range.from);
+  const room = scroll.clientHeight - 150 - 96;
+  const hh = wide ? Math.max(72, Math.min(112, Math.floor(room / hoursSpan))) : 64;
+  $("#cal-grid").innerHTML = calendarHtml(indexes, { full: true, hh });
+  scroll.scrollTop = keep;
+  $("#cal-title").textContent = calTitle(indexes);
+  $("#cal-strip").innerHTML = DAYS.map((d, i) => '<button type="button" role="tab" class="day-tab' + (d.date === isoDate(now()) ? " is-today" : "") + '" data-g="cal-day" data-day="' + i + '" aria-selected="' + (i === state.dayIndex) + '" style="--c:' + dayColor(i) + '"><strong>' + esc(d.short.charAt(0) + d.short.slice(1).toLowerCase()) + " " + esc(d.number) + "</strong><small>" + esc(d.theme) + "</small></button>").join("");
+  $$("[data-range]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.range === (indexes.length > 1 ? "all" : "day"))));
+  const single = indexes.length === 1;
+  $$('[data-g="cal-prev"], [data-g="cal-next"]').forEach(b => { b.hidden = !single; });
+  $('[data-g="cal-prev"]').disabled = state.dayIndex === 0;
+  $('[data-g="cal-next"]').disabled = state.dayIndex === DAYS.length - 1;
+  renderCalDetail();
+  const run = $("#cal-run-label");
+  run.textContent = state.run.active ? "Voir la journée en cours" : "Je lance la journée";
+  $("#cal-run use").setAttribute("href", state.run.active ? "#i-map" : "#i-play");
+}
+
+function renderCalDetail() {
+  const host = $("#cal-detail"), d = day(), s = d.stops.find(x => x.id === state.selectedId);
+  host.classList.toggle("has-selection", !!s);
+  if (s) {
+    host.innerHTML = '<button class="icon-btn small cal-detail-close" type="button" data-g="cal-detail-close" aria-label="Fermer le détail">' + ico("x") + "</button>" + stopDetailHtml(s, d, state.dayIndex);
+    return;
+  }
+  const timed = d.stops.filter(x => hasGeo(x)).length;
+  host.innerHTML = '<div class="cal-summary" style="--c:' + dayColor(state.dayIndex) + '"><p class="eyebrow">' + esc(d.theme.toUpperCase()) + "</p><h3>" + esc(d.name) + "</h3><p>" + esc(d.subtitle) + "</p><p class=\"cal-count\">" + d.stops.length + " étapes · " + timed + " localisées</p></div>" +
+    '<p class="detail-hint">Touche une étape du calendrier pour voir sa description, la météo prévue et la retrouver sur la carte.</p>';
+}
+
+function scrollCalendarToNow() {
+  const scroll = $("#cal-scroll"), line = $(".cal-now", scroll), first = $(".cal-event", scroll);
+  const target = line || first;
+  if (!target) return;
+  const delta = target.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+  scroll.scrollTop += delta - scroll.clientHeight * 0.3;
+}
+
+function calStep(delta) {
+  const next = Math.max(0, Math.min(DAYS.length - 1, state.dayIndex + delta));
+  if (next !== state.dayIndex) selectDay(next);
+}
+
+function calToday() {
+  const i = DAYS.findIndex(d => d.date === isoDate(now()));
+  if (i < 0) { showToast("Aujourd’hui n’est pas un jour du programme."); return; }
+  if (i !== state.dayIndex) selectDay(i);
+  requestAnimationFrame(scrollCalendarToNow);
+}
+
+/** Actions des commandes globales (bascule, météo, calendrier) : `data-g` au lieu de `data-act`. */
+function onGlobal(event) {
+  const target = event.target.closest("[data-g]");
+  if (!target) return;
+  const g = target.dataset.g;
+  switch (g) {
+    case "app-view": setAppView(target.dataset.appView); break;
+    case "open-calendar": setAppView("calendar"); break;
+    case "weather": setWeatherOpen(!wx.open); break;
+    case "weather-close": setWeatherOpen(false); break;
+    case "weather-refresh": fetchWeather({ force: true }); break;
+    case "cal-prev": calStep(-1); break;
+    case "cal-next": calStep(1); break;
+    case "cal-today": calToday(); break;
+    case "cal-range": state.calRange = target.dataset.range; renderCalendar(); break;
+    case "cal-day":
+      if (state.calRange === "all" && wideCalendar() && event.target.closest(".cal-days")) state.calRange = "day";
+      selectDay(Number(target.dataset.day)); renderCalendar(); break;
+    case "cal-event": {
+      const dayIndex = Number(target.dataset.day);
+      if (dayIndex !== state.dayIndex) selectDay(dayIndex);
+      selectStop(target.dataset.id, { fromAgenda: true });
+      break;
+    }
+    case "cal-detail-close": state.selectedId = null; renderList(); renderMarkers(); renderAgenda(); break;
+    case "cal-run": if (state.run.active) setAppView("map"); else startDay(); break;
+    case "menu": event.stopPropagation(); setMenu($("#menu").hidden); break;
+    default: return;
+  }
+  event.preventDefault();
+}
+
+/** Raccourcis clavier (ordinateur) : M carte, C calendrier, W météo, L ma position, F tout voir, ← → jour. */
+function onShortcut(event) {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+  if (event.target.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
+  const key = event.key.toLowerCase();
+  if (key === "m") setAppView("map");
+  else if (key === "c") setAppView("calendar");
+  else if (key === "w") setWeatherOpen(!wx.open);
+  else if (key === "l" && state.appView === "map") startGps({ follow: true });
+  else if (key === "f" && state.appView === "map") { state.gps.follow = false; syncGpsUi(); fitDay(); }
+  else if (state.appView === "calendar" && event.key === "ArrowLeft") calStep(-1);
+  else if (state.appView === "calendar" && event.key === "ArrowRight") calStep(1);
+  else return;
+  event.preventDefault();
+}
+
 /* ----------------------------------------------------------------------- événements */
 
 function onAction(event) {
@@ -1581,7 +1888,7 @@ function onAction(event) {
   if (act === "select") {
     if (event.target.closest(".stop-actions")) return false;
     selectStop(id);
-  } else if (act === "focus") focusStop(id);
+  } else if (act === "focus") { if (state.appView === "calendar") setAppView("map"); focusStop(id); }
   else if (act === "sel") toggleStopSelected(id);
   else if (act === "done") toggleDone(id);
   else if (act === "edit") openStopDialog(id);
@@ -1593,12 +1900,7 @@ function onAction(event) {
   else if (act === "sim-speed") toggleSimSpeed();
   else if (act === "now-compact") { state.nowCompact = !state.nowCompact; renderNow(); }
   else if (act === "agenda-event") {
-    const dayIndex = Number(target.dataset.day);
-    if ($("#agenda-dialog").open) {
-      $("#agenda-dialog").close();
-      if (dayIndex !== state.dayIndex) selectDay(dayIndex);
-      setView("agenda", { scroll: false });
-    }
+    if (target.dataset.g) return false;
     selectStop(id, { fromAgenda: true });
   } else return false;
   event.preventDefault();
@@ -1606,7 +1908,7 @@ function onAction(event) {
 }
 
 function bindEvents() {
-  ["#panel", "#now-card", "#nav-banner", "#nav-card", "#agenda-dialog"].forEach(sel => $(sel).addEventListener("click", onAction));
+  ["#panel", "#now-card", "#nav-banner", "#nav-card", "#calendar-view"].forEach(sel => $(sel).addEventListener("click", onAction));
   $("#stop-list").addEventListener("keydown", event => {
     if ((event.key === "Enter" || event.key === " ") && event.target.matches('.stop-card[data-act="select"]')) { event.preventDefault(); selectStop(event.target.dataset.id); }
   });
@@ -1624,9 +1926,9 @@ function bindEvents() {
   $("#add-stop").addEventListener("click", () => openStopDialog(null));
   $("#agenda-prev").addEventListener("click", () => selectDay(Math.max(0, state.dayIndex - 1)));
   $("#agenda-next").addEventListener("click", () => selectDay(Math.min(DAYS.length - 1, state.dayIndex + 1)));
-  $("#agenda-multi").addEventListener("click", () => { $("#agenda-multi-body").innerHTML = calendarHtml(DAYS.map((_, k) => k), true); $("#agenda-dialog").showModal(); });
-  $("#agenda-close").addEventListener("click", () => $("#agenda-dialog").close());
-  $("#agenda-dialog").addEventListener("click", event => { if (event.target === event.currentTarget) event.currentTarget.close(); });
+  document.addEventListener("click", onGlobal);
+  document.addEventListener("keydown", onShortcut);
+  document.addEventListener("pointerdown", event => { if (wx.open && !event.target.closest("#weather-pop, .weather-chip")) setWeatherOpen(false); });
 
   // Carte et commandes
   $("#zoom-in").addEventListener("click", () => state.map && state.map.zoomIn());
@@ -1643,7 +1945,8 @@ function bindEvents() {
   $$("#menu [data-mode-choice]").forEach(b => b.addEventListener("click", () => setMode(b.dataset.modeChoice)));
   // Sur mobile, seule l’icône du mode actif est visible : un appui passe au mode suivant (à pied → vélo → voiture).
   $$("#route-dock [data-mode-choice]").forEach(b => b.addEventListener("click", () => {
-    if (!isDesktop() && b.dataset.modeChoice === state.mode) setMode(MODE_ORDER[(MODE_ORDER.indexOf(state.mode) + 1) % MODE_ORDER.length]);
+    const onlyActiveShown = b.dataset.modeChoice === state.mode && $$("#route-dock [data-mode-choice]").some(x => x !== b && x.offsetParent === null);
+    if (onlyActiveShown) setMode(MODE_ORDER[(MODE_ORDER.indexOf(state.mode) + 1) % MODE_ORDER.length]);
     else setMode(b.dataset.modeChoice);
   }));
   $$("[data-theme-choice]").forEach(b => b.addEventListener("click", () => { state.themePref = b.dataset.themeChoice; saveState(); applyTheme(); }));
@@ -1654,10 +1957,11 @@ function bindEvents() {
 
   // Menu
   $("#menu-button").addEventListener("click", event => { event.stopPropagation(); setMenu($("#menu").hidden); });
-  document.addEventListener("pointerdown", event => { if (!$("#menu").hidden && !event.target.closest("#menu, #menu-button")) setMenu(false); });
+  document.addEventListener("pointerdown", event => { if (!$("#menu").hidden && !event.target.closest("#menu, #menu-button, #cal-menu-button")) setMenu(false); });
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
-    if (!$("#menu").hidden) { setMenu(false); $("#menu-button").focus(); }
+    if (wx.open) { setWeatherOpen(false); const chip = $(".weather-chip:not([hidden])"); if (chip && chip.offsetParent) chip.focus(); }
+    if (!$("#menu").hidden) { setMenu(false); (state.appView === "calendar" ? $("#cal-menu-button") : $("#menu-button")).focus(); }
     if (!$("#layers-pop").hidden) { setLayersPop(false); $("#layers-button").focus(); }
   });
   $("#panel-collapse").addEventListener("click", () => setPanelCollapsed(true));
@@ -1674,9 +1978,10 @@ function bindEvents() {
   const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   if (media && media.addEventListener) media.addEventListener("change", () => { if (state.themePref === "auto") applyTheme(); });
   window.addEventListener("resize", () => {
+    safeCache = null;
     measureSheet();
     if (isDesktop()) document.documentElement.style.removeProperty("--sheet-h"); else setSheet(state.sheet);
-    renderNow();
+    renderNow(); renderCalendar();
     if (state.map) { state.map.resize(); applyPadding(false); }
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { applyTheme(); tick(); } });
@@ -1702,6 +2007,9 @@ function boot() {
   bindEvents();
   bindSheetDrag();
   syncViewUi();
+  const wanted = new URLSearchParams(location.search).get("vue");
+  if (wanted === "calendrier") state.appView = "calendar";
+  syncAppViewUi();
   renderAll();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!isDesktop()) { measureSheet(); setSheet(state.sheet); } });
   fitDay();
@@ -1711,8 +2019,11 @@ function boot() {
     if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: "geolocation" }).then(p => { if (p.state === "denied") stopGps(); }).catch(() => {});
   }
   tick();
+  fetchWeather();
+  setInterval(() => { if (document.visibilityState === "visible") fetchWeather(); }, WX_TTL_MS);
+  if (state.appView === "calendar") requestAnimationFrame(scrollCalendarToNow);
   if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}), { once: true });
-  window.SPANIEL = { days: DAYS, state, startDay, recalculate: manualRecalc, locate: () => startGps({ follow: true }), selectDay, setViewMode, setBasemap: setBasemapPref };
+  window.SPANIEL = { days: DAYS, state, startDay, recalculate: manualRecalc, locate: () => startGps({ follow: true }), selectDay, setViewMode, setBasemap: setBasemapPref, setAppView, wx, fetchWeather, openWeather: () => setWeatherOpen(true) };
 }
 
 boot();

@@ -35,5 +35,19 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Carte",
+      "short_name": "Carte",
+      "url": "/SPANIEL/?from=sopp-agents",
+      "description": "Ouvrir la carte de l'itinéraire"
+    },
+    {
+      "name": "Calendrier",
+      "short_name": "Calendrier",
+      "url": "/SPANIEL/?from=sopp-agents&vue=calendrier",
+      "description": "Ouvrir le calendrier du week-end"
+    }
   ]
 }

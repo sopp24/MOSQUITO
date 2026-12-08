@@ -8,6 +8,11 @@
   <meta name="theme-color" content="#f6f0ec">
   <meta name="description" content="SPANIEL, fidèle compagnon : carte plein écran, agenda du jour et itinéraires qui se recalculent pour ton week-end à Paris.">
   <meta name="color-scheme" content="dark light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SPANIEL">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
   <meta property="og:title" content="SPANIEL — Fidèle compagnon">
   <meta property="og:description" content="Ton programme parisien, tes étapes et tes itinéraires sur une seule carte.">
   <meta property="og:image" content="https://sopp24.github.io/SPANIEL/assets/icons/icon-512.png">
@@ -64,6 +69,20 @@
       <symbol id="i-nav-arrow" viewBox="0 0 24 24"><path d="M12 2.5l7.5 18.5L12 16.6 4.5 21z" fill="currentColor"/></symbol>
       <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 16.5 9 5 9-5"/></symbol>
       <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path class="needle-n" d="M12 4.5 15 12H9Z"/><path class="needle-s" d="M12 19.5 9 12h6Z"/></symbol>
+
+      <symbol id="i-locate-fixed" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4" fill="currentColor"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3.5 6.2v13.3L9 17.3l6 2.2 5.5-2.2V4L15 6.2 9 4Z"/><path d="M9 4v13.3M15 6.2v13.3"/></symbol>
+      <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5s6 6.2 6 10.3a6 6 0 0 1-12 0c0-4.100 6-10.300 6-10.300Z"/></symbol>
+      <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 9h10.500a2.500 2.500 0 1 0-2.400-3.100M3 14h15a2.800 2.800 0 1 1-2.700 3.500M3 19h6"/></symbol>
+      <symbol id="i-w-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.500v2.200M12 19.300v2.200M2.500 12h2.200M19.300 12h2.200M5.300 5.300l1.500 1.500M17.200 17.200l1.500 1.500M5.300 18.700l1.500-1.500M17.200 6.800l1.500-1.500"/></symbol>
+      <symbol id="i-w-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.200 8.200 0 0 1 9.500 4 8.200 8.200 0 1 0 20 14.500Z"/></symbol>
+      <symbol id="i-w-partly" viewBox="0 0 24 24"><circle cx="8.500" cy="8" r="2.900"/><path d="M8.500 2.200v1.100M2.700 8h1.100M4.400 3.900l.8.800M12.600 3.900l-.8.800"/><path d="M9.500 20.500h7.800a3.500 3.500 0 0 0 .5-6.960 4.700 4.700 0 0 0-8.900 1.400 2.800 2.800 0 0 0 .6 5.560Z"/></symbol>
+      <symbol id="i-w-partly-night" viewBox="0 0 24 24"><path d="M11.500 3.800A4.500 4.500 0 1 0 15.800 9a3.600 3.600 0 0 1-4.300-5.200Z"/><path d="M9.500 20.500h7.800a3.500 3.500 0 0 0 .5-6.960 4.700 4.700 0 0 0-8.900 1.400 2.800 2.800 0 0 0 .6 5.560Z"/></symbol>
+      <symbol id="i-w-cloud" viewBox="0 0 24 24"><path d="M7 19h10.200a4 4 0 0 0 .6-7.950A6 6 0 0 0 6.300 9.800 4.600 4.600 0 0 0 7 19Z"/></symbol>
+      <symbol id="i-w-fog" viewBox="0 0 24 24"><path d="M7 14h10.200a3.600 3.600 0 0 0 .5-7.150A5.600 5.600 0 0 0 6.600 5.800 4 4 0 0 0 7 14Z"/><path d="M4 17.500h13M7 21h13"/></symbol>
+      <symbol id="i-w-rain" viewBox="0 0 24 24"><path d="M7 15h10.200a3.600 3.600 0 0 0 .5-7.150A5.600 5.600 0 0 0 6.600 6.800 4 4 0 0 0 7 15Z"/><path d="M8.500 18l-1 2.500M12.500 18l-1 2.500M16.500 18l-1 2.500"/></symbol>
+      <symbol id="i-w-snow" viewBox="0 0 24 24"><path d="M7 15h10.200a3.600 3.600 0 0 0 .5-7.150A5.600 5.600 0 0 0 6.600 6.800 4 4 0 0 0 7 15Z"/><path d="M8.500 18.300v.1M12 20v.1M15.500 18.300v.1M12 17.600v.1" stroke-width="2.600"/></symbol>
+      <symbol id="i-w-storm" viewBox="0 0 24 24"><path d="M7 14.500h2M17 14.500h.2a3.600 3.600 0 0 0 .5-7.150A5.600 5.600 0 0 0 6.600 6.300 4 4 0 0 0 7 14.500"/><path d="m12.500 12-2.500 4.500h3.500L11 21"/></symbol>
     </defs>
   </svg>
 
@@ -81,6 +100,15 @@
       <button class="icon-btn desktop-only" id="panel-collapse" type="button" aria-label="Réduire le panneau" title="Réduire le panneau"><svg class="ico"><use href="#i-chev-left"/></svg></button>
     </div>
   </header>
+  <!-- Bascule Carte / Calendrier + météo -->
+  <div class="top-tools" id="top-tools">
+    <button class="weather-chip in-tools" type="button" data-g="weather" aria-haspopup="dialog" aria-expanded="false" aria-controls="weather-pop" aria-label="Météo des prochaines heures" title="Météo des prochaines heures (W)"><svg class="ico wx-ico" aria-hidden="true"><use href="#i-w-cloud"/></svg><span class="wx-temp">–</span></button>
+    <div class="view-switch" id="view-switch" role="radiogroup" aria-label="Mode d’affichage">
+      <button type="button" role="radio" data-g="app-view" data-app-view="map" aria-checked="true" title="Carte (M)"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg><span>Carte</span></button>
+      <button type="button" role="radio" data-g="app-view" data-app-view="calendar" aria-checked="false" title="Calendrier (C)"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg><span>Calendrier</span></button>
+    </div>
+  </div>
+
   <button class="panel-tab" id="panel-open" type="button" aria-label="Afficher le panneau" title="Afficher le panneau" hidden><svg class="ico"><use href="#i-chev-right"/></svg></button>
 
   <!-- Réglages -->
@@ -114,9 +142,11 @@
     <label class="switch-row"><span><strong>Recalcul automatique</strong><small>Si tu t’écartes du trajet</small></span><input type="checkbox" role="switch" id="switch-reroute" checked><i aria-hidden="true"></i></label>
     <label class="switch-row"><span><strong>Zones de balade</strong><small>Cercles indicatifs sur la carte</small></span><input type="checkbox" role="switch" id="switch-zones" checked><i aria-hidden="true"></i></label>
     <div class="menu-actions">
+      <button class="menu-item" type="button" data-g="weather"><svg class="ico"><use href="#i-w-partly"/></svg>Météo des prochaines heures</button>
       <button class="menu-item" id="export-day" type="button"><svg class="ico"><use href="#i-download"/></svg>Exporter la journée (.ics)</button>
     </div>
-    <p class="menu-foot">Carte © <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Trajets <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a>. Ton programme et ta position restent sur cet appareil.</p>
+    <p class="menu-foot">Carte © <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Trajets <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a> · Météo <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Ton programme reste sur cet appareil ; seules des coordonnées arrondies partent vers la météo et le routage.</p>
+    <p class="menu-keys" aria-label="Raccourcis clavier"><kbd>M</kbd> carte · <kbd>C</kbd> calendrier · <kbd>W</kbd> météo · <kbd>L</kbd> ma position · <kbd>F</kbd> tout voir · <kbd>←</kbd><kbd>→</kbd> jour</p>
   </div>
 
   <!-- Fond de carte -->
@@ -147,6 +177,7 @@
 
   <!-- Commandes de la carte -->
   <div class="fabs" id="fabs">
+    <button class="weather-chip in-fabs" type="button" data-g="weather" aria-haspopup="dialog" aria-expanded="false" aria-controls="weather-pop" aria-label="Météo des prochaines heures" title="Météo des prochaines heures (W)"><svg class="ico wx-ico" aria-hidden="true"><use href="#i-w-cloud"/></svg><span class="wx-temp">–</span></button>
     <button class="icon-btn fab-small" id="layers-button" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="layers-pop" aria-label="Fond de carte" title="Fond de carte"><svg class="ico"><use href="#i-layers"/></svg></button>
     <div class="view-group" role="radiogroup" aria-label="Type de vue">
       <button type="button" role="radio" id="view-top" data-view-choice="top" aria-checked="true" aria-label="Vue du dessus" title="Vue du dessus">2D</button>
@@ -158,7 +189,7 @@
       <button class="icon-btn" id="zoom-out" type="button" aria-label="Zoom arrière"><svg class="ico"><use href="#i-minus"/></svg></button>
     </div>
     <button class="icon-btn fab-small" id="fit-button" type="button" aria-label="Voir toute la journée" title="Voir toute la journée"><svg class="ico"><use href="#i-fit"/></svg></button>
-    <button class="icon-btn fab-round" id="locate-button" type="button" aria-label="Ma position" title="Ma position" aria-pressed="false"><svg class="ico"><use href="#i-locate"/></svg></button>
+    <button class="icon-btn fab-round" id="locate-button" type="button" aria-label="Ma position" title="Ma position (L)" aria-pressed="false" data-state="idle"><svg class="ico" id="locate-ico"><use href="#i-locate"/></svg></button>
     <button class="fab-pill" id="recalc-button" type="button" title="Recalculer le chemin le plus court depuis ma position"><svg class="ico"><use href="#i-refresh"/></svg><span id="recalc-label">Recalculer</span></button>
   </div>
 
@@ -224,7 +255,7 @@
             <button class="icon-btn small" id="agenda-prev" type="button" aria-label="Jour précédent"><svg class="ico"><use href="#i-chev-left"/></svg></button>
             <strong id="agenda-title">—</strong>
             <button class="icon-btn small" id="agenda-next" type="button" aria-label="Jour suivant"><svg class="ico"><use href="#i-chev-right"/></svg></button>
-            <button class="btn btn-tonal small" id="agenda-multi" type="button"><svg class="ico"><use href="#i-calendar"/></svg>3 jours</button>
+            <button class="btn btn-tonal small" id="agenda-multi" type="button" data-g="open-calendar" title="Ouvrir le calendrier plein écran (C)"><svg class="ico"><use href="#i-calendar"/></svg>Plein écran</button>
           </div>
           <div class="cal" id="agenda-day"></div>
           <div class="agenda-detail" id="agenda-detail" aria-live="polite"></div>
@@ -235,14 +266,39 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Agenda sur trois jours -->
-  <dialog class="sheet-dialog agenda-dialog" id="agenda-dialog" aria-labelledby="agenda-dialog-title">
-    <header class="dialog-top">
-      <div><p class="eyebrow">AGENDA</p><h2 id="agenda-dialog-title">Du 11 au 13 décembre 2026</h2></div>
-      <button type="button" class="icon-btn" id="agenda-close" aria-label="Fermer l’agenda"><svg class="ico"><use href="#i-x"/></svg></button>
+  <!-- Mode Calendrier (plein écran, à la Google Agenda) -->
+  <section class="calendar" id="calendar-view" aria-label="Calendrier du week-end" hidden>
+    <header class="cal-head">
+      <a class="brand cal-brand" href="./" aria-label="SPANIEL, accueil"><img src="./icon.svg" alt="" class="brand-icon" width="40" height="40"><span class="brand-copy"><strong>SPANIEL</strong><small>Fidèle compagnon</small></span></a>
+      <div class="cal-nav">
+        <button class="icon-btn small" type="button" data-g="cal-prev" aria-label="Jour précédent" title="Jour précédent (←)"><svg class="ico"><use href="#i-chev-left"/></svg></button>
+        <button class="icon-btn small" type="button" data-g="cal-next" aria-label="Jour suivant" title="Jour suivant (→)"><svg class="ico"><use href="#i-chev-right"/></svg></button>
+        <button class="btn small cal-today" type="button" data-g="cal-today">Aujourd’hui</button>
+      </div>
+      <h2 class="cal-title" id="cal-title">Calendrier</h2>
+      <div class="cal-tools">
+        <div class="segmented cal-range" id="cal-range" role="radiogroup" aria-label="Plage affichée">
+          <button type="button" role="radio" data-g="cal-range" data-range="day" aria-checked="false">Jour</button>
+          <button type="button" role="radio" data-g="cal-range" data-range="all" aria-checked="true">3 jours</button>
+        </div>
+        <button class="weather-chip" type="button" data-g="weather" aria-haspopup="dialog" aria-expanded="false" aria-controls="weather-pop" aria-label="Météo des prochaines heures" title="Météo des prochaines heures (W)"><svg class="ico wx-ico" aria-hidden="true"><use href="#i-w-cloud"/></svg><span class="wx-temp">–</span></button>
+        <div class="view-switch" role="radiogroup" aria-label="Mode d’affichage">
+          <button type="button" role="radio" data-g="app-view" data-app-view="map" aria-checked="false" title="Carte (M)"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg><span>Carte</span></button>
+          <button type="button" role="radio" data-g="app-view" data-app-view="calendar" aria-checked="true" title="Calendrier (C)"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg><span>Calendrier</span></button>
+        </div>
+        <button class="icon-btn cal-menu" id="cal-menu-button" type="button" data-g="menu" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="Réglages" title="Réglages"><svg class="ico"><use href="#i-menu"/></svg></button>
+      </div>
     </header>
-    <div class="agenda-scroll" id="agenda-multi-body"></div>
-  </dialog>
+    <div class="cal-strip" id="cal-strip" role="tablist" aria-label="Choisir le jour"></div>
+    <div class="cal-main">
+      <div class="cal-scroll" id="cal-scroll"><div id="cal-grid"></div></div>
+      <aside class="cal-detail" id="cal-detail" aria-live="polite" aria-label="Détail de l’étape"></aside>
+    </div>
+    <button class="btn btn-primary cal-run" id="cal-run" type="button" data-g="cal-run"><svg class="ico"><use href="#i-play"/></svg><span id="cal-run-label">Je lance la journée</span></button>
+  </section>
+
+  <!-- Météo des prochaines heures -->
+  <div class="weather-pop" id="weather-pop" role="dialog" aria-label="Météo des prochaines heures" hidden></div>
 
   <!-- Simulation hors jours du programme -->
   <dialog class="sheet-dialog small-dialog" id="sim-dialog" aria-labelledby="sim-title">

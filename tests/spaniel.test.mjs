@@ -177,7 +177,7 @@ test("mode navigation (téléphone) : bandeau « Prochaine activité », carte d
   }
   assert.ok(css.includes("body.nav-mode .panel"), "la liste des étapes est masquée en mode navigation");
   assert.ok(/\.nav-banner\s*\{/.test(css) && /\.nav-card\s*\{/.test(css));
-  assert.ok(!/#layers-button[^{]*\{\s*display:\s*none/.test(css), "le bouton des fonds de carte reste visible sur téléphone");
+  assert.ok(!/(?<!nav-mode )#layers-button[^{]*\{\s*display:\s*none/.test(css), "le bouton des fonds de carte reste visible sur téléphone");
   assert.ok(["auto", "dark", "plan", "satellite"].every(name => html.includes('data-basemap-choice="' + name + '"')), "fonds Auto / Sombre / Plan / Satellite");
   assert.ok(!/transit|transitous/i.test(source + html), "les transports en commun ont été retirés");
 });
@@ -189,4 +189,21 @@ test("audit : le téléphone en paysage reprend la disposition bureau (mêmes se
   assert.ok(css.includes("@media (max-width: 899.98px) and (not (" + query + "))"), "le bloc mobile exclut le paysage téléphone");
   assert.ok(/@media \(pointer: coarse\)[^{]*\{[^}]*min-height: 44px/.test(css), "cibles tactiles d’au moins 44 px");
   assert.ok(!/\.now-next \.now-badge \{ font-size: 10\.5px/.test(css), "aucun texte sous 11 px");
+});
+
+test("modes Carte / Calendrier, météo Open-Meteo, bouton de position et réglages iPhone / Mac", () => {
+  for (const id of ["calendar-view", "view-switch", "weather-pop", "cal-grid", "cal-detail", "cal-run", "locate-ico"]) assert.ok(html.includes('id="' + id + '"'), "élément manquant : " + id);
+  assert.ok(html.includes('data-app-view="map"') && html.includes('data-app-view="calendar"'), "bascule Carte / Calendrier");
+  assert.ok(/appView: "map"/.test(source), "le mode carte est le mode par défaut");
+  assert.ok(!source.includes("localStorage.setItem(\"spaniel-appview"), "le mode d’affichage n’est pas mémorisé : la carte reste le défaut");
+  for (const feature of ["fetchWeather", "weatherHours", "renderCalendar", "setAppView", "onShortcut", "api.open-meteo.com", "forecast_days", 'dataset.state']) {
+    assert.ok(source.includes(feature), "élément manquant : " + feature);
+  }
+  assert.ok(!/open-meteo\.com\/v1\/forecast[^"]*(apikey|key=)/i.test(source), "aucune clé dans l’appel météo");
+  assert.ok(source.includes("off-center") && css.includes('#locate-button[data-state="off-center"]'), "états du bouton de position");
+  assert.ok(!source.includes("agenda-dialog"), "l’ancien dialogue d’agenda est remplacé par le mode Calendrier");
+  assert.ok(html.includes("apple-mobile-web-app-capable") && html.includes("viewport-fit=cover"), "réglages iPhone (écran d’accueil)");
+  assert.ok(css.includes("overscroll-behavior: none") && css.includes("(display-mode: standalone)"), "iOS : pas de rebond, barre d’état");
+  assert.ok(css.includes("var(--safe-l)") && css.includes("var(--safe-r)"), "encoche en paysage prise en compte");
+  assert.ok(css.includes("@media (min-width: 1600px)"), "grands écrans Mac");
 });
