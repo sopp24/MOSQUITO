@@ -134,7 +134,8 @@
           const custom = Array.isArray(saved.customStops[di]) ? saved.customStops[di] : [];
           custom.forEach(s => {
             if (!s || typeof s.id !== "string" || d.stops.some(existing => existing.id === s.id)) return;
-            const lat = Number(s.lat), lon = Number(s.lon);
+            const hasCoordinates = s.lat !== null && s.lat !== undefined && s.lon !== null && s.lon !== undefined;
+            const lat = hasCoordinates ? Number(s.lat) : NaN, lon = hasCoordinates ? Number(s.lon) : NaN;
             d.stops.push({
               id:s.id, title:String(s.title || "Étape personnelle").slice(0,100),
               place:String(s.place || "").slice(0,180), note:String(s.note || "").slice(0,240),
@@ -291,6 +292,7 @@
     const end = String(data.get("end") || "").trim();
     if (!title) { status.textContent = "Indique le nom de l’étape."; form.elements.title.focus(); return; }
     if ((start && parseMinutes(start) == null) || (end && parseMinutes(end) == null)) { status.textContent = "Vérifie les horaires."; return; }
+    if (end && !start) { status.textContent = "Indique l’heure de début avant l’heure de fin."; return; }
     if (start && end && parseMinutes(end) <= parseMinutes(start)) { status.textContent = "L’heure de fin doit être après l’heure de début."; return; }
     let geo = null;
     if (place) {
