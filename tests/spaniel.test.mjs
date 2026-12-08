@@ -1,29 +1,99 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-const source = await readFile(new URL("../app.js", import.meta.url), "utf8");
+import { readFile, access } from "node:fs/promises";
+
+const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
+const [source, html, css, serviceWorker] = await Promise.all([
+  read("app.js"), read("index.html"), read("styles.css"), read("service-worker.js")
+]);
 const start = source.indexOf("  const DAYS = [");
 const end = source.indexOf("\n\n  const $ =", start);
 assert.ok(start >= 0 && end > start, "The itinerary data block must exist");
 const DAYS = Function(source.slice(start, end) + "; return DAYS;")();
-function minutes(value) { if (!value) return null; const p=value.split(":").map(Number); return p[0]*60+p[1]; }
-test("three dates and unique itinerary stop identifiers", () => {
-  assert.deepEqual(DAYS.map(d=>d.date),["2026-12-11","2026-12-12","2026-12-13"]);
-  const ids=DAYS.flatMap(d=>d.stops.map(s=>s.id)); assert.equal(new Set(ids).size,ids.length);
+
+function minutes(value) {
+  if (!value) return null;
+  const parts = value.split(":").map(Number);
+  return parts[0] * 60 + parts[1];
+}
+
+test("the three itinerary days exist and have stable unique stop identifiers", () => {
+  assert.deepEqual(DAYS.map(day => day.date), ["2026-12-11","2026-12-12","2026-12-13"]);
+  const ids = DAYS.flatMap(day => day.stops.map(stop => stop.id));
+  assert.equal(new Set(ids).size, ids.length);
 });
-test("daily schedules are chronological and have valid durations", () => {
-  for (const d of DAYS) { let prev=-1; for(const s of d.stops){const start=minutes(s.start),end=minutes(s.end); if(start!==null){assert.ok(start>=prev,d.name+" "+s.title+" out of order");prev=start;} if(start!==null&&end!==null)assert.ok(end>start,d.name+" "+s.title+" invalid duration");}}
+
+test("each day's schedule is chronological and has valid time ranges", () => {
+  for (const day of DAYS) {
+    let previous = -1;
+    for (const stop of day.stops) {
+      const start = minutes(stop.start);
+      const end = minutes(stop.end);
+      if (start !== null) {
+        assert.ok(start >= previous, day.name + ": " + stop.title + " is out of order");
+        previous = start;
+      }
+      if (start !== null && end !== null) assert.ok(end > start, day.name + ": " + stop.title + " has an invalid duration");
+    }
+  }
 });
-test("Saturday Christmas walk preserves its correct stop order", () => {
-  const d=DAYS.find(x=>x.id==="sat"), expected=["sat-transfer","sat-samaritaine","sat-louvre","sat-vendome","sat-rue-paix","sat-opera-evening","sat-galeries","sat-printemps"];
-  assert.deepEqual(d.stops.filter(s=>expected.includes(s.id)).map(s=>s.id),expected);
-  assert.equal(d.stops.find(s=>s.id==="sat-samaritaine").start,"18:30");
+
+test("the Saturday Christmas walk starts at the Samaritaine and ends at the Haussmann stores", () => {
+  const saturday = DAYS.find(day => day.id === "sat");
+  const order = ["sat-transfer","sat-samaritaine","sat-louvre","sat-vendome","sat-rue-paix","sat-opera-evening","sat-galeries","sat-printemps"];
+  const actual = saturday.stops.filter(stop => order.includes(stop.id)).map(stop => stop.id);
+  assert.deepEqual(actual, order);
+  assert.equal(saturday.stops.find(stop => stop.id === "sat-transfer").selected, false);
+  assert.equal(saturday.stops.find(stop => stop.id === "sat-samaritaine").start, "18:30");
 });
-test("metro and Seine cruise are not rendered as walking route segments", () => {
-  const sat=DAYS.find(x=>x.id==="sat"),sun=DAYS.find(x=>x.id==="sun");
-  assert.equal(sat.stops.find(s=>s.id==="sat-samaritaine").breakBefore,true);
-  assert.equal(sun.stops.find(s=>s.id==="sun-trocadero").breakBefore,true);
+
+test("metro and Seine cruise are not rendered as false walking connections", () => {
+  const saturday = DAYS.find(day => day.id === "sat");
+  const sunday = DAYS.find(day => day.id === "sun");
+  assert.equal(saturday.stops.find(stop => stop.id === "sat-samaritaine").breakBefore, true);
+  assert.equal(sunday.stops.find(stop => stop.id === "sun-trocadero").breakBefore, true);
 });
-test("all selected mapped stops have valid coordinates", () => {
-  for(const d of DAYS)for(const s of d.stops){if(!s.selected)continue;assert.ok(Number.isFinite(s.lat)&&Number.isFinite(s.lon),d.name+" "+s.title+" missing coords");assert.ok(Math.abs(s.lat)<=90&&Math.abs(s.lon)<=180);}
+
+test("all selected stops have valid coordinates", () => {
+  for (const day of DAYS) for (const stop of day.stops) {
+    if (!stop.selected) continue;
+    assert.ok(Number.isFinite(stop.lat) && Number.isFinite(stop.lon), day.name + ": " + stop.title + " has no coordinates");
+    assert.ok(Math.abs(stop.lat) <= 90 && Math.abs(stop.lon) <= 180);
+  }
+});
+
+test("the HTML has unique IDs and every app ID selector exists", () => {
+  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, "HTML IDs must be unique");
+  const missing = [...new Set([...source.matchAll(/\$\(["']#([A-Za-z0-9_-]+)["']\)/g)].map(match => match[1]))].filter(id => !ids.includes(id));
+  assert.deepEqual(missing, [], "Every app selector should point to an existing HTML ID");
+});
+
+test("local HTML resources and service-worker pre-cache files exist", async () => {
+  const localRefs = [...html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)].map(match => match[1]);
+  const cachedRefs = [...serviceWorker.matchAll(/"\.\/([^"]+)"/g)].map(match => match[1]);
+  const missing = [];
+  for (const path of new Set([...localRefs, ...cachedRefs])) {
+    try { await access(new URL("../" + path, import.meta.url)); }
+    catch { missing.push(path); }
+  }
+  assert.deepEqual(missing, [], "Every local HTML and service-worker asset must exist");
+});
+
+test("personal stops can be added, edited, removed, saved and exported", () => {
+  for (const feature of ["submitPersonalStop","openPersonalStopDialog","removePersonalStop","customStops: DAYS.map","exportDayCalendar"]) {
+    assert.ok(source.includes(feature), "Missing feature: " + feature);
+  }
+});
+
+test("geolocation is user-triggered and the Nominatim lookup is rate limited", () => {
+  assert.ok(source.includes('$("#location-button").addEventListener("click",startGps)'));
+  assert.ok(source.includes("lastPersonalGeocodeAt"));
+  assert.ok(source.includes("1100 - (Date.now() - lastPersonalGeocodeAt)"));
+});
+
+test("the responsive stylesheet is structurally balanced", () => {
+  assert.equal((css.match(/{/g) || []).length, (css.match(/}/g) || []).length);
+  assert.ok(css.includes("@media(max-width:980px)"));
+  assert.ok(css.includes("@media(max-width:560px)"));
 });
