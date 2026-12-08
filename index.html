@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <script src="./sopp-gate.js"></script>
+  <meta name="theme-color" content="#0b1017">
+  <meta name="description" content="SPANIEL, fidèle compagnon : carte interactive, calendrier et itinéraires intelligents pour ton week-end à Paris.">
+  <meta name="color-scheme" content="dark light">
+  <meta property="og:title" content="SPANIEL — Fidèle compagnon">
+  <meta property="og:description" content="Ton programme parisien, tes étapes et tes itinéraires sur une seule carte.">\n  <meta property="og:image" content="https://sopp24.github.io/SPANIEL/icon.svg">
+  <title>SPANIEL — Fidèle compagnon</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./assets/vendor/leaflet/leaflet.js" defer></script>
+  <script src="./app.js" defer></script>
+  <script src="./sopp-home-float.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-a" aria-hidden="true"></div>
+  <div class="ambient ambient-b" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="SPANIEL, accueil">
+      <img src="./icon.svg" alt="" class="brand-icon">
+      <span class="brand-copy"><strong>SPANIEL</strong><small>FIDÈLE COMPAGNON</small></span>
+    </a>
+    <div class="top-actions">
+      <span class="gps-indicator" id="gps-indicator"><i></i><span>Localisation inactive</span></span>
+      <button class="icon-button" id="location-button" type="button" aria-label="Activer ma position" title="Activer ma position">◎ <span>Ma position</span></button>
+      <button class="icon-button theme-button" id="theme-button" type="button" aria-label="Changer le thème" title="Thème automatique">◐ <span>Auto</span></button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-card">
+        <p class="eyebrow">TON WEEK-END</p>
+        <h1>Paris, à ton rythme.</h1>
+        <p class="muted">Du 11 au 13 décembre 2026</p>
+        <div class="trip-stats">
+          <div><strong>3</strong><span>jours</span></div>
+          <div><strong id="active-stop-count">—</strong><span>arrêts actifs</span></div>
+          <div><strong>1</strong><span>carte</span></div>
+        </div>
+      </div>
+
+      <div class="sidebar-card">
+        <p class="eyebrow">NAVIGATION</p>
+        <button class="side-link is-active" data-nav="map" type="button"><span>⌖</span> Carte interactive</button>
+        <button class="side-link" data-nav="calendar" type="button"><span>▤</span> Calendrier du jour</button>
+        <button class="side-link" data-nav="notes" type="button"><span>✦</span> Repères pratiques</button>
+      </div>
+
+      <div class="sidebar-card route-settings">
+        <p class="eyebrow">MODE DE DÉPLACEMENT</p>
+        <label class="select-label" for="travel-mode">Calculer les trajets</label>
+        <select id="travel-mode">
+          <option value="walk">À pied</option>
+          <option value="bike">À vélo</option>
+          <option value="car">En voiture</option>
+        </select>
+        <button class="primary-button full" id="recalc-button" type="button">↻ Recalculer l’itinéraire</button>
+        <p class="micro-copy">Le recalcul utilise ta position si tu as autorisé le GPS.</p>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="privacy-dot"></span>
+        <span>Le GPS s’active avec ton accord ; la position sert au calcul du trajet.</span>
+      </div>
+    </aside>
+
+    <section class="main-content">
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-mark"></span> ITINÉRAIRE PERSONNEL</p>
+          <h2 id="day-heading">Ton week-end à Paris</h2>
+          <p id="day-subtitle" class="muted">Choisis un jour pour afficher ses arrêts et son parcours.</p>
+        </div>
+        <div class="heading-meta">
+          <span class="live-pill"><i></i> Planning enregistré localement</span>
+        </div>
+      </section>
+
+      <nav class="day-tabs" id="day-tabs" aria-label="Choisir le jour"></nav>\n\n      <section class="next-stop-card" id="next-stop-card" aria-live="polite"></section>
+
+      <div class="mobile-controls">
+        <label for="mobile-mode" class="visually-hidden">Mode de déplacement</label>
+        <select id="mobile-mode">
+          <option value="walk">À pied</option>
+          <option value="bike">À vélo</option>
+          <option value="car">En voiture</option>
+        </select>
+        <button class="primary-button" id="mobile-recalc" type="button">↻ Recalculer</button>
+      </div>
+
+      <div class="workspace-grid">
+        <section class="panel map-panel" id="map-panel" aria-label="Carte interactive">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">CARTE DE PEPPER</p>
+              <h3>Ton parcours</h3>
+            </div>
+            <div class="map-actions">
+              <button class="small-button" id="fit-button" type="button" title="Recentrer la carte">⛶</button>
+              <button class="small-button" id="layers-button" type="button" title="Afficher ou masquer les zones">◌</button>
+            </div>
+          </div>
+          <div id="map" class="map-canvas" role="application" aria-label="Carte des étapes du jour"></div>
+          <div class="map-legend">
+            <span><i class="legend-line"></i> Parcours calculé</span>
+            <span><i class="legend-pin"></i> Arrêt sélectionné</span>
+            <span><i class="legend-zone"></i> Zone de balade</span>
+          </div>
+          <div class="route-info">
+            <div class="route-info-main">
+              <span class="route-label">TRAJET DU JOUR</span>
+              <strong id="route-distance">Calcul en attente</strong>
+              <small id="route-duration">Sélectionne les étapes à afficher.</small>
+            </div>
+            <div class="route-info-side">
+              <span id="route-stop-count">0 arrêt</span>
+              <span id="route-status" role="status" aria-live="polite">Prêt</span>
+            </div>
+          </div>
+          <div class="offroute-banner" id="offroute-banner" hidden>
+            <div><strong>Tu t’es éloigné du parcours.</strong><span>SPANIEL peut recalculer la suite depuis ta position.</span></div>
+            <button type="button" id="offroute-recalc">Recalculer</button>
+          </div>
+        </section>
+
+        <section class="panel calendar-panel" id="calendar-panel" aria-label="Calendrier de la journée">
+          <div class="panel-heading calendar-heading">
+            <div>
+              <p class="eyebrow">VUE JOURNALIÈRE</p>
+              <h3>Calendrier du jour</h3>
+            </div>
+            <span class="date-chip" id="date-chip">VEN · 11 DÉC.</span>
+          </div>
+          <div class="calendar-summary" id="calendar-summary"></div>
+          <div class="timeline" id="timeline" aria-live="polite"></div>
+          <div class="calendar-footer">
+            <span>✓ Coche les arrêts à conserver sur la carte.</span>
+            <span id="calendar-total"></span>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel practical-panel" id="notes-panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">LES BONS REPÈRES</p><h3>À garder en tête</h3></div>
+          <span class="micro-copy">Pour un week-end fluide</span>
+        </div>
+        <div class="practical-grid">
+          <article><span class="practical-icon">✦</span><div><strong>Samedi soir : Noël</strong><p>Samaritaine en premier, puis Louvre, place Vendôme, Opéra et grands magasins Haussmann.</p></div></article>
+          <article><span class="practical-icon">◷</span><div><strong>Horaires des boutiques</strong><p>La Samaritaine ferme à 20 h. Les Galeries Lafayette et le Printemps ferment à 20 h 30 le samedi : garde une marge.</p></div></article>
+          <article><span class="practical-icon">⌖</span><div><strong>Dimanche : Tour Eiffel</strong><p>Après le bateau-mouche, rejoins le Trocadéro pour observer le scintillement de 18 h.</p></div></article>
+          <article><span class="practical-icon">◎</span><div><strong>Localisation</strong><p>Le GPS demande ton accord. Le recalcul ne se lance pas sans action de ta part.</p></div></article>
+        </div>
+      </section>
+
+      <footer class="app-footer">
+        <span>SPANIEL · Un itinéraire clair, même quand le plan change.</span>
+        <span>Carte © OpenStreetMap · Moteur de trajet OSRM</span>
+      </footer>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>\n<dialog class="stop-dialog" id="stop-dialog" aria-labelledby="stop-dialog-title">
+  <form id="stop-form" class="stop-form">
+    <div class="dialog-top">
+      <div><p class="eyebrow">PERSONNALISER LE PARCOURS</p><h3 id="stop-dialog-title">Ajouter un arrêt</h3></div>
+      <button type="button" class="small-button" id="close-stop-dialog" aria-label="Fermer">×</button>
+    </div>
+    <label class="form-field"><span>Nom de l’étape *</span><input name="title" maxlength="100" required placeholder="Ex. Librairie, musée, restaurant"></label>
+    <div class="form-row">
+      <label class="form-field"><span>Début</span><input name="start" type="time"></label>
+      <label class="form-field"><span>Fin</span><input name="end" type="time"></label>
+    </div>
+    <label class="form-field"><span>Adresse ou lieu</span><input name="place" maxlength="180" placeholder="Adresse, monument ou quartier"></label>
+    <label class="form-field"><span>Note (facultatif)</span><textarea name="note" rows="2" maxlength="240" placeholder="Information utile à garder sous la main"></textarea></label>
+    <p class="form-status" id="stop-form-status" role="status" aria-live="polite"></p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary-button" id="cancel-stop">Annuler</button>
+      <button type="submit" class="primary-button">Enregistrer l’arrêt</button>
+    </div>
+  </form>
+</dialog>
+
+</body>
+</html>
