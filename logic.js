@@ -1,0 +1,323 @@
+/*
+ * Logique pure de SPANIEL : aucune dépendance au DOM, à Leaflet ni au réseau.
+ * Tout ce qui décide « où en est-on ? », « quel trajet tracer ? » et « suis-je sorti du parcours ? »
+ * vit ici pour pouvoir être testé avec `node --test`.
+ */
+
+/** Durée supposée (min) d’une étape sans heure de fin quand rien ne la suit. */
+export const DEFAULT_DURATION_MIN = 60;
+/** Rayon (m) en dessous duquel on considère être arrivé sur une étape. */
+export const ARRIVAL_RADIUS_M = 55;
+/** Au-delà de cette distance (m), on ne trace pas de tronçon depuis la position (hors de Paris). */
+export const MAX_LEG_M = 40000;
+
+/* ------------------------------------------------------------------ heures */
+
+/** « 09:30 » → 570. Renvoie null si vide ou invalide. */
+export function parseMinutes(value) {
+  if (typeof value !== "string") return null;
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** 570 → « 09:30 » (au-delà de 24 h : modulo 24 h). */
+export function formatClock(minutes) {
+  const total = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
+}
+
+/** 75 → « 1 h 15 » ; 8 → « 8 min » ; 120 → « 2 h ». */
+export function formatSpan(minutes) {
+  const mins = Math.max(0, Math.round(minutes));
+  if (mins < 60) return mins + " min";
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h + " h" + (m ? " " + String(m).padStart(2, "0") : "");
+}
+
+/** Compte à rebours lisible : « maintenant », « dans 12 min », « dans 1 h 05 ». */
+export function formatIn(minutes) {
+  if (minutes <= 0.5) return "maintenant";
+  return "dans " + formatSpan(Math.ceil(minutes));
+}
+
+export function formatDistance(meters) {
+  if (!Number.isFinite(meters)) return "—";
+  if (meters < 1000) return Math.max(10, Math.round(meters / 10) * 10) + " m";
+  return (meters / 1000).toFixed(1).replace(".", ",") + " km";
+}
+
+export function formatDuration(seconds) {
+  if (!Number.isFinite(seconds)) return "—";
+  return formatSpan(seconds / 60);
+}
+
+/** Date locale → « 2026-12-11 ». */
+export function isoDate(date) {
+  return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+}
+
+/** Minutes écoulées depuis minuit (secondes incluses, en fraction). */
+export function minutesOfDay(date) {
+  return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
+}
+
+/* --------------------------------------------------------------- géométrie */
+
+const EARTH_RADIUS_M = 6371008.8;
+const rad = n => n * Math.PI / 180;
+
+export function hasPosition(point) {
+  return !!point && Number.isFinite(point.lat) && Number.isFinite(point.lon);
+}
+
+export function haversine(a, b) {
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return EARTH_RADIUS_M * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+/** Projette le point sur le segment [a, b] ; renvoie la distance (m) et la position relative t ∈ [0, 1]. */
+export function projectOnSegment(p, a, b) {
+  const k = Math.cos(rad(p.lat));
+  const x = q => rad(q.lon) * k * EARTH_RADIUS_M, y = q => rad(q.lat) * EARTH_RADIUS_M;
+  const px = x(p), py = y(p), ax = x(a), ay = y(a), bx = x(b), by = y(b);
+  const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+  return { distance: Math.hypot(px - (ax + t * dx), py - (ay + t * dy)), t };
+}
+
+/**
+ * Position du point par rapport à une ligne [[lat, lon], …] :
+ * distance à la ligne, et longueur restante (m) le long de la ligne jusqu’à son extrémité.
+ */
+export function projectOnLine(point, coords) {
+  if (!Array.isArray(coords) || coords.length < 2) return { distance: Infinity, remaining: 0, total: 0, index: 0, t: 0 };
+  const pts = coords.map(c => ({ lat: c[0], lon: c[1] }));
+  const lengths = [];
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) { const l = haversine(pts[i], pts[i + 1]); lengths.push(l); total += l; }
+  let best = { distance: Infinity, index: 0, t: 0 };
+  for (let i = 0; i < pts.length - 1; i++) {
+    const r = projectOnSegment(point, pts[i], pts[i + 1]);
+    if (r.distance < best.distance) best = { distance: r.distance, index: i, t: r.t };
+  }
+  let remaining = lengths[best.index] * (1 - best.t);
+  for (let i = best.index + 1; i < lengths.length; i++) remaining += lengths[i];
+  return { distance: best.distance, remaining, total, index: best.index, t: best.t };
+}
+
+/** Partie du tracé encore devant soi : la position, puis les points restants. */
+export function remainingLine(position, coords) {
+  if (!Array.isArray(coords) || coords.length < 2) return coords || [];
+  const { index } = projectOnLine(position, coords);
+  return [[position.lat, position.lon], ...coords.slice(index + 1)];
+}
+
+export function distanceToLine(point, coords) {
+  return projectOnLine(point, coords).distance;
+}
+
+/* ------------------------------------------------------- étapes et horaires */
+
+const isTimed = s => parseMinutes(s.start) != null;
+
+/**
+ * Fenêtre horaire de chaque étape datée : { start, end, explicitEnd }.
+ * Sans heure de fin : jusqu’au début de l’étape suivante, sinon DEFAULT_DURATION_MIN.
+ * @returns {Map<string, {start:number, end:number, explicitEnd:boolean}>}
+ */
+export function computeWindows(stops) {
+  const timed = stops.filter(isTimed).map(s => ({ s, start: parseMinutes(s.start) }));
+  const windows = new Map();
+  timed.forEach((item, i) => {
+    const declared = parseMinutes(item.s.end);
+    let end, explicitEnd = false;
+    if (declared != null && declared > item.start) { end = declared; explicitEnd = true; }
+    else {
+      const next = timed.slice(i + 1).find(n => n.start > item.start);
+      end = next ? next.start : item.start + DEFAULT_DURATION_MIN;
+    }
+    windows.set(item.s.id, { start: item.start, end, explicitEnd });
+  });
+  return windows;
+}
+
+/**
+ * Où en est la journée à l’heure `nowMin` ?
+ * phase : "empty" (aucune étape datée) · "before" · "during" · "between" · "after".
+ * Les étapes marquées « fait » sont ignorées pour « en cours » et « ensuite ».
+ */
+export function getDayStatus(stops, nowMin) {
+  const windows = computeWindows(stops);
+  const timed = stops.filter(s => windows.has(s.id));
+  if (!timed.length) return { phase: "empty", current: null, next: null, windows, progress: 0, minutesToEnd: null, minutesToNext: null, total: 0, doneCount: 0 };
+  const open = timed.filter(s => !s.done);
+  let current = null;
+  open.forEach(s => {
+    const w = windows.get(s.id);
+    if (w.start <= nowMin && nowMin < w.end && (!current || w.start >= windows.get(current.id).start)) current = s;
+  });
+  const next = open.find(s => s !== current && windows.get(s.id).start > nowMin) || null;
+  const firstStart = Math.min(...timed.map(s => windows.get(s.id).start));
+  let phase;
+  if (current) phase = "during";
+  else if (nowMin < firstStart) phase = "before";
+  else if (next) phase = "between";
+  else phase = "after";
+  const cw = current && windows.get(current.id), nw = next && windows.get(next.id);
+  return {
+    phase, current, next, windows,
+    progress: cw ? Math.max(0, Math.min(1, (nowMin - cw.start) / (cw.end - cw.start))) : 0,
+    minutesToEnd: cw ? cw.end - nowMin : null,
+    minutesToNext: nw ? nw.start - nowMin : null,
+    total: timed.length,
+    doneCount: timed.filter(s => s.done).length
+  };
+}
+
+/* ---------------------------------------------------------------- agenda */
+
+/**
+ * Disposition « Google Agenda » d’une journée : blocs horaires avec colonnes pour les chevauchements.
+ * @returns {{blocks: Array<{stop:object,start:number,end:number,explicitEnd:boolean,col:number,cols:number}>, untimed: object[]}}
+ */
+export function layoutDayEvents(stops) {
+  const windows = computeWindows(stops);
+  const items = stops.filter(s => windows.has(s.id)).map(s => ({ stop: s, ...windows.get(s.id), col: 0, cols: 1 }))
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  let cluster = [], clusterEnd = -1;
+  const flush = () => {
+    if (!cluster.length) return;
+    const colEnds = [];
+    cluster.forEach(item => {
+      let col = colEnds.findIndex(end => end <= item.start);
+      if (col < 0) { col = colEnds.length; colEnds.push(item.end); } else colEnds[col] = item.end;
+      item.col = col;
+    });
+    cluster.forEach(item => { item.cols = colEnds.length; });
+    cluster = []; clusterEnd = -1;
+  };
+  items.forEach(item => {
+    if (cluster.length && item.start >= clusterEnd) flush();
+    cluster.push(item);
+    clusterEnd = Math.max(clusterEnd, item.end);
+  });
+  flush();
+  return { blocks: items, untimed: stops.filter(s => !windows.has(s.id)) };
+}
+
+/** Plage horaire (en heures entières) à afficher pour une ou plusieurs journées. */
+export function agendaRange(daysOfStops) {
+  let lo = Infinity, hi = -Infinity;
+  daysOfStops.forEach(stops => layoutDayEvents(stops).blocks.forEach(b => { lo = Math.min(lo, b.start); hi = Math.max(hi, b.end); }));
+  if (!Number.isFinite(lo)) return { from: 8, to: 20 };
+  return { from: Math.max(0, Math.floor(lo / 60)), to: Math.min(24, Math.ceil(hi / 60)) };
+}
+
+/* -------------------------------------------------------------- itinéraire */
+
+/** Découpe une suite d’étapes en tronçons continus (une rupture = transfert non tracé). */
+export function splitSegments(stops) {
+  const result = [];
+  let current = [];
+  stops.forEach(s => {
+    if (s.breakBefore && current.length) { result.push(current); current = []; }
+    current.push(s);
+  });
+  if (current.length) result.push(current);
+  return result;
+}
+
+/**
+ * Plan du trajet à calculer.
+ *  - Aperçu (hors journée en cours) : toutes les étapes retenues, tronçon par tronçon.
+ *  - Journée en cours (`live`) : seulement ce qui reste à faire ; si la position est connue, un
+ *    « tronçon actif » position → prochaine cible est ajouté (sauf si la cible suit un transfert
+ *    non tracé, par exemple un trajet en métro).
+ *  - `withLeg` : demande explicite (bouton « Recalculer ») d’un tronçon actif même hors journée en
+ *    cours, par exemple pour voir comment rejoindre la première étape depuis ici.
+ *  - Aucun tronçon actif si la position est à plus de `maxLegM` de la cible (on n’est pas à Paris).
+ *
+ * @returns {{segments: Array<Array<{id:string,lat:number,lon:number}>>, leg: null|{from:{lat:number,lon:number},to:{id:string,lat:number,lon:number}}, target: object|null, remaining: object[]}}
+ */
+export function planRoute(stops, { live = false, nowMin = null, position = null, withLeg = false, maxLegM = MAX_LEG_M } = {}) {
+  const windows = computeWindows(stops);
+  let list = stops.filter(s => s.selected && !s.done && hasPosition(s));
+  if (live && nowMin != null) {
+    list = list.filter(s => { const w = windows.get(s.id); return !w || w.end > nowMin; });
+    if (hasPosition(position) && list.length > 1) {
+      const first = list[0], w = windows.get(first.id);
+      const radius = Math.max(ARRIVAL_RADIUS_M, first.kind === "zone" ? (first.radius || 0) : 0);
+      // Déjà sur place : l’étape en cours n’est plus une cible, on prépare la suivante.
+      if (w && w.start <= nowMin && nowMin < w.end && haversine(position, first) <= radius) list = list.slice(1);
+    }
+  }
+  const point = s => ({ id: s.id, lat: s.lat, lon: s.lon });
+  const target = list[0] || null;
+  const wantLeg = (live || withLeg) && hasPosition(position) && target && !target.breakBefore;
+  const leg = wantLeg && haversine(position, target) <= maxLegM
+    ? { from: { lat: position.lat, lon: position.lon }, to: point(target) }
+    : null;
+  return { segments: splitSegments(list).map(seg => seg.map(point)), leg, target, remaining: list };
+}
+
+/** Choisit le trajet le plus court (distance) à pied/vélo, le plus rapide en voiture. */
+export function pickShortestRoute(routes, mode) {
+  const list = (routes || []).filter(r => r && Number.isFinite(r.distance) && Number.isFinite(r.duration));
+  if (!list.length) return null;
+  const key = mode === "car" ? (r => [r.duration, r.distance]) : (r => [r.distance, r.duration]);
+  return list.reduce((best, r) => {
+    const a = key(r), b = key(best);
+    return a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? r : best;
+  });
+}
+
+/** Estimation de secours quand le service d’itinéraire est indisponible. */
+export function estimateRoute(points, mode) {
+  let distance = 0;
+  for (let i = 1; i < points.length; i++) distance += haversine(points[i - 1], points[i]) * 1.28;
+  const speed = mode === "walk" ? 1.25 : mode === "bike" ? 4.2 : 8.5;
+  return { coords: points.map(p => [p.lat, p.lon]), distance, duration: distance / speed, approx: true };
+}
+
+/** Clé de cache d’un trajet (mode + coordonnées arrondies à ~1 m). */
+export function routeCacheKey(mode, points) {
+  return mode + "|" + points.map(p => p.lat.toFixed(5) + "," + p.lon.toFixed(5)).join(";");
+}
+
+/* ------------------------------------------------------ sortie de parcours */
+
+const TOLERANCE_M = { walk: 60, bike: 90, car: 140 };
+export const MAX_RELIABLE_ACCURACY_M = 150;
+
+/**
+ * Le point est-il trop loin du tracé ?
+ * La tolérance s’adapte à l’imprécision du GPS ; on ne juge pas si la précision est trop mauvaise
+ * ou si l’on se trouve dans une zone de balade prévue.
+ */
+export function checkOffRoute(position, coords, { mode = "walk", insideZone = false } = {}) {
+  const accuracy = Number.isFinite(position.accuracy) ? position.accuracy : 0;
+  const { distance } = projectOnLine(position, coords);
+  const tolerance = Math.min(250, Math.max(TOLERANCE_M[mode] || TOLERANCE_M.walk, accuracy * 1.5));
+  const reliable = accuracy <= MAX_RELIABLE_ACCURACY_M && Number.isFinite(distance);
+  return { off: reliable && !insideZone && distance > tolerance, distance, tolerance, reliable };
+}
+
+/** Zone de balade prévue (non terminée) contenant la position, ou null. */
+export function zoneContaining(stops, position) {
+  if (!hasPosition(position)) return null;
+  return stops.find(s => s.kind === "zone" && s.selected && !s.done && hasPosition(s) && haversine(position, s) <= (s.radius || 200)) || null;
+}
+
+/* ----------------------------------------------------------------- thème */
+
+/**
+ * Thème effectif. En « auto », on suit le réglage du système ; s’il n’en annonce aucun, on se
+ * rabat sur l’heure : sombre de 18 h à 7 h 30.
+ * @param {{pref:"auto"|"light"|"dark", system:"dark"|"light"|null, minutes:number}} input
+ */
+export function resolveTheme({ pref = "auto", system = null, minutes = 12 * 60 } = {}) {
+  if (pref === "dark" || pref === "light") return pref;
+  if (system === "dark" || system === "light") return system;
+  return minutes >= 18 * 60 || minutes < 7.5 * 60 ? "dark" : "light";
+}
