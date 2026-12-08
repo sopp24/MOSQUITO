@@ -159,3 +159,27 @@ test("la carte MapLibre, les vues 2D/3D et les fonds de carte sont câblés (plu
   }
   assert.ok(serviceWorker.includes("./basemap.js") && serviceWorker.includes("maplibre-gl.js"), "le service worker met en cache MapLibre et basemap.js");
 });
+
+test("les transports en commun (métro, RER, bus, tram) sont câblés : modes, trajets, repères et repli", async () => {
+  for (const feature of ["fetchTransitRoute", "transitHop", "renderTransitMarkers", "transitStepsHtml", "hopSummary", "tripHtml", "externalTransitLinks", 'transit: state.mode === "transit"']) {
+    assert.ok(source.includes(feature), "élément manquant : " + feature);
+  }
+  assert.ok(/data-mode-choice="transit"/.test(html), "bouton du mode « Transports »");
+  assert.equal((html.match(/data-mode-choice="transit"/g) || []).length, 2, "menu + puce de trajet");
+  assert.ok(/import[^;]+from "\.\/transit\.js"/.test(source), "app.js importe transit.js");
+  assert.ok(serviceWorker.includes("./transit.js"), "transit.js est pré-chargé hors ligne");
+  assert.ok(css.includes(".tr-pill") && css.includes(".tr-steps"), "styles des pastilles de lignes et du détail");
+  const transit = await read("transit.js");
+  assert.ok(transit.includes("api.transitous.org"), "service Transitous");
+  assert.ok(/export const WALK_SLACK_S/.test(transit));
+});
+
+test("la DA de PEPPER est appliquée : palette, police et dégradé corail ; le logo et la disposition sont inchangés", () => {
+  for (const token of ["#090a0c", "#121417", "#ed78c5", "#f2a66f", "#b4d58a", "#8bd9e8", "#f5b47c", "#ee8f78"]) {
+    assert.ok(css.includes(token), "couleur PEPPER absente : " + token);
+  }
+  assert.ok(/Space Grotesk/.test(css) && /Space\+Grotesk/.test(html), "police Space Grotesk (comme PEPPER)");
+  assert.ok(!css.includes("#1a73e8"), "plus de bleu Google Maps");
+  assert.ok(html.includes('class="brand-icon"'), "le logo de la marque est conservé");
+  assert.ok(css.includes("--panel-w: 408px"), "la largeur du panneau (disposition) est inchangée");
+});

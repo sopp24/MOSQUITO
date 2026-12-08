@@ -216,12 +216,17 @@ export function agendaRange(daysOfStops) {
 
 /* -------------------------------------------------------------- itinéraire */
 
-/** Découpe une suite d’étapes en tronçons continus (une rupture = transfert non tracé). */
-export function splitSegments(stops) {
+/**
+ * Découpe une suite d’étapes en tronçons continus (une rupture = transfert non tracé).
+ * En mode transports en commun (`joinBreaks`), le métro ou le bus relient justement les étapes
+ * séparées par un transfert : seules les ruptures « bateau » (`breakKind: "boat"`) restent coupées.
+ */
+export function splitSegments(stops, { joinBreaks = false } = {}) {
   const result = [];
   let current = [];
   stops.forEach(s => {
-    if (s.breakBefore && current.length) { result.push(current); current = []; }
+    const cut = s.breakBefore && (!joinBreaks || s.breakKind === "boat");
+    if (cut && current.length) { result.push(current); current = []; }
     current.push(s);
   });
   if (current.length) result.push(current);
@@ -240,7 +245,7 @@ export function splitSegments(stops) {
  *
  * @returns {{segments: Array<Array<{id:string,lat:number,lon:number}>>, leg: null|{from:{lat:number,lon:number},to:{id:string,lat:number,lon:number}}, target: object|null, remaining: object[]}}
  */
-export function planRoute(stops, { live = false, nowMin = null, position = null, withLeg = false, maxLegM = MAX_LEG_M } = {}) {
+export function planRoute(stops, { live = false, nowMin = null, position = null, withLeg = false, maxLegM = MAX_LEG_M, transit = false } = {}) {
   const windows = computeWindows(stops);
   let list = stops.filter(s => s.selected && !s.done && hasPosition(s));
   if (live && nowMin != null) {
@@ -254,11 +259,12 @@ export function planRoute(stops, { live = false, nowMin = null, position = null,
   }
   const point = s => ({ id: s.id, lat: s.lat, lon: s.lon });
   const target = list[0] || null;
-  const wantLeg = (live || withLeg) && hasPosition(position) && target && !target.breakBefore;
+  const cutBefore = s => s.breakBefore && (!transit || s.breakKind === "boat");
+  const wantLeg = (live || withLeg) && hasPosition(position) && target && !cutBefore(target);
   const leg = wantLeg && haversine(position, target) <= maxLegM
     ? { from: { lat: position.lat, lon: position.lon }, to: point(target) }
     : null;
-  return { segments: splitSegments(list).map(seg => seg.map(point)), leg, target, remaining: list };
+  return { segments: splitSegments(list, { joinBreaks: transit }).map(seg => seg.map(point)), leg, target, remaining: list };
 }
 
 /** Choisit le trajet le plus court (distance) à pied/vélo, le plus rapide en voiture. */
@@ -272,7 +278,7 @@ export function pickShortestRoute(routes, mode) {
   });
 }
 
-/** Estimation de secours quand le service d’itinéraire est indisponible. */
+/** Estimation de secours quand le service d’itinéraire est indisponible (mode « transit » : voir transit.js). */
 export function estimateRoute(points, mode) {
   let distance = 0;
   for (let i = 1; i < points.length; i++) distance += haversine(points[i - 1], points[i]) * 1.28;
@@ -287,7 +293,7 @@ export function routeCacheKey(mode, points) {
 
 /* ------------------------------------------------------ sortie de parcours */
 
-const TOLERANCE_M = { walk: 60, bike: 90, car: 140 };
+const TOLERANCE_M = { walk: 60, bike: 90, car: 140, transit: 140 };
 export const MAX_RELIABLE_ACCURACY_M = 150;
 
 /**

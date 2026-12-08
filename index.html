@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <script src="./sopp-gate.js"></script>
-  <meta name="theme-color" content="#f8f9fa">
+  <meta name="theme-color" content="#f6f0ec">
   <meta name="description" content="SPANIEL, fidèle compagnon : carte plein écran, agenda du jour et itinéraires qui se recalculent pour ton week-end à Paris.">
   <meta name="color-scheme" content="dark light">
   <meta property="og:title" content="SPANIEL — Fidèle compagnon">
@@ -16,6 +16,10 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://api.transitous.org" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="./assets/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="./styles.css">
   <script src="./assets/vendor/maplibre/maplibre-gl.js" defer></script>
@@ -100,7 +104,8 @@
     </div>
     <div class="menu-group">
       <p class="menu-label" id="mode-label">Déplacement</p>
-      <div class="segmented" id="mode-segment" role="radiogroup" aria-labelledby="mode-label">
+      <div class="segmented four" id="mode-segment" role="radiogroup" aria-labelledby="mode-label">
+        <button type="button" role="radio" data-mode-choice="transit"><svg class="ico"><use href="#i-metro"/></svg>Transports</button>
         <button type="button" role="radio" data-mode-choice="walk"><svg class="ico"><use href="#i-walk"/></svg>À pied</button>
         <button type="button" role="radio" data-mode-choice="bike"><svg class="ico"><use href="#i-bike"/></svg>Vélo</button>
         <button type="button" role="radio" data-mode-choice="car"><svg class="ico"><use href="#i-car"/></svg>Voiture</button>
@@ -112,7 +117,7 @@
     <div class="menu-actions">
       <button class="menu-item" id="export-day" type="button"><svg class="ico"><use href="#i-download"/></svg>Exporter la journée (.ics)</button>
     </div>
-    <p class="menu-foot">Carte © <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Trajets <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a>. Ton programme et ta position restent sur cet appareil.</p>
+    <p class="menu-foot">Carte © <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Trajets <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a> · transports <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> (données Île-de-France Mobilités). Ton programme et ta position restent sur cet appareil.</p>
   </div>
 
   <!-- Fond de carte -->
@@ -158,6 +163,7 @@
   <div class="route-dock" id="route-dock">
     <div class="route-chip" id="route-chip">
       <div class="mode-icons" role="radiogroup" aria-label="Mode de déplacement">
+        <button type="button" role="radio" data-mode-choice="transit" aria-label="Transports en commun" title="Transports en commun (métro, RER, bus, tram)"><svg class="ico"><use href="#i-metro"/></svg></button>
         <button type="button" role="radio" data-mode-choice="walk" aria-label="À pied" title="À pied"><svg class="ico"><use href="#i-walk"/></svg></button>
         <button type="button" role="radio" data-mode-choice="bike" aria-label="À vélo" title="À vélo"><svg class="ico"><use href="#i-bike"/></svg></button>
         <button type="button" role="radio" data-mode-choice="car" aria-label="En voiture" title="En voiture"><svg class="ico"><use href="#i-car"/></svg></button>
