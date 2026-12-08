@@ -245,3 +245,84 @@ test("le tracé restant part de la position et ne garde que ce qui est devant", 
   assert.deepEqual(rest.slice(1), [[48.8600, 2.3500], [48.8600, 2.3550]]);
   assert.deepEqual(remainingLine(pos, [[1, 1]]), [[1, 1]]);
 });
+
+/* ------------------------------------------------ géométrie de carte et caméra 3D */
+
+import {
+  bearingDeg, destinationPoint, circlePolygon, pointAlong, angleDelta, smoothBearing, navigationBearing,
+  MIN_MOVING_SPEED_MS, MIN_TRACK_DISTANCE_M
+} from "../logic.js";
+
+const near = (a, b, eps = 0.6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
+
+test("cap : nord, est, sud, ouest et diagonale", () => {
+  const o = { lat: 48.86, lon: 2.34 };
+  near(bearingDeg(o, { lat: 48.87, lon: 2.34 }), 0);
+  near(bearingDeg(o, { lat: 48.86, lon: 2.35 }), 90, 0.5);
+  near(bearingDeg(o, { lat: 48.85, lon: 2.34 }), 180);
+  near(bearingDeg(o, { lat: 48.86, lon: 2.33 }), 270, 0.5);
+  // hôtel → petit-déjeuner du vendredi : vers le sud-ouest
+  near(bearingDeg({ lat: 48.8664, lon: 2.3727 }, { lat: 48.8539, lon: 2.3447 }), 235.8, 1);
+});
+
+test("point d’arrivée : aller puis retour, et distance respectée", () => {
+  const o = { lat: 48.86, lon: 2.34 };
+  const p = destinationPoint(o, 90, 500);
+  near(haversine(o, p), 500, 1);
+  near(bearingDeg(o, p), 90, 0.5);
+  const back = destinationPoint(p, 270, 500);
+  near(back.lat, o.lat, 1e-5); near(back.lon, o.lon, 1e-5);
+});
+
+test("cercle GeoJSON : fermé, ordre [lon, lat], rayon exact", () => {
+  const c = { lat: 48.855, lon: 2.346 }, ring = circlePolygon(c, 220, 48);
+  assert.equal(ring.length, 49);
+  assert.deepEqual(ring[0], ring[48]);
+  for (const [lon, lat] of ring) near(haversine(c, { lat, lon }), 220, 0.5);
+});
+
+test("point le long d’une ligne : début, milieu, au-delà de la fin", () => {
+  const line = [[48.86, 2.34], [48.861, 2.34], [48.862, 2.34]]; // ≈ 222 m
+  const len = haversine({ lat: 48.86, lon: 2.34 }, { lat: 48.862, lon: 2.34 });
+  assert.deepEqual(pointAlong(line, 0), { lat: 48.86, lon: 2.34 });
+  near(pointAlong(line, len / 2).lat, 48.861, 1e-5);
+  assert.deepEqual(pointAlong(line, 99999), { lat: 48.862, lon: 2.34 });
+  assert.equal(pointAlong([], 10), null);
+});
+
+test("écart d’angle et lissage du cap par le plus court chemin", () => {
+  near(angleDelta(350, 10), 20); near(angleDelta(10, 350), -20); near(angleDelta(90, 270), -180, 180);
+  near(smoothBearing(350, 10, 0.5), 0, 0.001);
+  near(smoothBearing(10, 350, 0.5), 0, 0.001);
+  assert.equal(smoothBearing(undefined, 123), 123);
+  assert.equal(smoothBearing(45, NaN), 45);
+  near(smoothBearing(100, 200, 1), 200, 1e-9);
+  near(smoothBearing(100, 200, 0), 100, 1e-9);
+});
+
+test("cap de navigation : tracé devant soi, cap GPS, déplacement, cible, début du tracé", () => {
+  const here = { lat: 48.86, lon: 2.34 };
+  const north = [[48.86, 2.34], [48.865, 2.34]];
+  // 1) tracé devant soi (vers le nord), même si le GPS annonce autre chose
+  near(navigationBearing({ position: here, heading: 180, speed: 1.4, leg: north }), 0, 1);
+  // 2) sans tracé : cap du GPS si l’on avance
+  near(navigationBearing({ position: here, heading: 123, speed: MIN_MOVING_SPEED_MS + 0.5 }), 123, 0.001);
+  // …mais pas si l’on est à l’arrêt : on retombe sur le dernier déplacement
+  const prev = destinationPoint(here, 270, MIN_TRACK_DISTANCE_M + 12); // venu de l’ouest → cap 90
+  near(navigationBearing({ position: here, heading: 123, speed: 0.1, previous: prev }), 90, 1);
+  // 3) à l’arrêt, sans historique : direction de la cible
+  near(navigationBearing({ position: here, heading: null, speed: 0, target: { lat: 48.86, lon: 2.35 } }), 90, 1);
+  // 4) sans position : début du tracé
+  near(navigationBearing({ leg: north }), 0, 1);
+  near(navigationBearing({ route: [[48.86, 2.34], [48.86, 2.35]] }), 90, 1);
+  // 5) rien à suivre
+  assert.equal(navigationBearing({}), null);
+  assert.equal(navigationBearing({ position: here }), null);
+});
+
+test("cap de navigation : le tracé déjà parcouru n’influence pas le cap", () => {
+  // tracé en L : nord puis est ; on se trouve sur la partie « est » → on regarde vers l’est
+  const leg = [[48.86, 2.34], [48.865, 2.34], [48.865, 2.35]];
+  const onEast = { lat: 48.865, lon: 2.343 };
+  near(navigationBearing({ position: onEast, leg }), 90, 2);
+});

@@ -5,6 +5,9 @@ SPANIEL est un compagnon de séjour pour préparer et explorer Paris. L’interf
 ## Fonctions
 
 - **Carte plein écran** (100 % de la fenêtre) sur ordinateur comme sur mobile, avec zoom, « ajuster la vue », « ma position » et « recalculer » en boutons flottants.
+- **Même carte que PEPPER** : MapLibre GL avec les fonds MapTiler **Sombre** (Dark Matter), **Plan** et **Satellite**, plus un mode **Auto** (sombre la nuit, plan le jour). Le choix se fait depuis le bouton « Fonds de carte » ou le menu et il est mémorisé.
+- **Vue du dessus (2D) et vue 3D « navigation »** : la vue 3D incline la carte, affiche les bâtiments en relief et suit ta position en orientant la carte dans ton sens de marche (vers l’étape visée tant que le GPS n’a pas de cap). La boussole remet le nord en haut.
+- **Repli automatique** : si MapTiler ne répond pas, la carte bascule sur Dark Matter embarqué (tuiles OpenFreeMap), Esri pour le satellite, puis sur des tuiles raster en dernier recours.
 - **Itinéraire** : pour chaque journée, des arrêts et des zones de balade (cercles en pointillés), chacun avec sa description, son lieu et son horaire. Filtres « Arrêts » / « Zones de balade », sélection des étapes à tracer, marquage « Fait ».
 - **Agenda façon Google Agenda** : grille horaire de la journée (ou vue des trois jours), blocs positionnés à l’heure, chevauchements en colonnes, trait « maintenant », détail de l’étape au toucher.
 - **« Je lance la journée »** : au lieu d’un guidage « tournez à gauche », l’application affiche en direct l’**activité en cours** (avec une barre de progression et l’heure de fin) et la **suivante** (heure, lieu, temps de trajet). Le changement d’activité suit l’horloge, sans action de ta part.
@@ -32,20 +35,23 @@ Application statique : aucune compilation. Ouvrir `index.html` depuis un serveur
 - `index.html` : structure (carte, panneau, feuille mobile, menu, dialogues).
 - `styles.css` : interface responsive (≥ 900 px : panneau flottant ; sinon feuille coulissante) et thèmes.
 - `data.js` : le programme des trois journées (étapes, zones, horaires, coordonnées).
-- `logic.js` : logique pure et testée — horaires, activité en cours/suivante, agenda, plan de trajet, choix du chemin le plus court, sortie de parcours, thème automatique.
-- `app.js` : carte Leaflet, rendu de l’interface, GPS, simulation, interactions.
+- `logic.js` : logique pure et testée — horaires, activité en cours/suivante, agenda, plan de trajet, choix du chemin le plus court, sortie de parcours, thème automatique, géométrie de carte et cap de navigation.
+- `app.js` : carte MapLibre (fonds, vues 2D/3D, caméra de suivi), rendu de l’interface, GPS, simulation, interactions.
 - `service-worker.js` : cache de l’interface (réseau d’abord pour la page, cache puis mise à jour pour le reste).
 - `icon.svg`, `favicon.svg`, `favicon.ico` et `assets/icons/` : icônes (épagneul breton), générées à partir des SVG.
-- `assets/vendor/leaflet/` : Leaflet et ses ressources.
-- `tests/logic.test.mjs`, `tests/spaniel.test.mjs` : tests de la logique et de la cohérence du dépôt.
+- `basemap.js` : fonds de carte (styles MapTiler, replis, bâtiments 3D), fonctions pures et testées.
+- `assets/vendor/maplibre/` et `assets/vendor/dark-matter/` : MapLibre GL et le style Dark Matter embarqué (copiés de PEPPER).
+- `tests/` : tests de la logique, des fonds de carte et de la cohérence du dépôt.
 
-Pour déboguer, `window.SPANIEL` expose l’état, `startDay()`, `recalculate()` et `selectDay()`.
+Pour déboguer, `window.SPANIEL` expose l’état, `startDay()`, `recalculate()`, `selectDay()`, `setViewMode("top"|"nav")` et `setBasemap("auto"|"dark"|"plan"|"satellite")`.
 
 ## Cartographie et attribution
 
-- [Leaflet](https://leafletjs.com/) — licence BSD 2-Clause.
-- [OpenStreetMap](https://www.openstreetmap.org/copyright) — attribution obligatoire et politique d’utilisation des tuiles.
-- [CARTO](https://carto.com/attributions) — fonds de carte clair et sombre.
+- [MapLibre GL JS](https://maplibre.org/) — moteur de carte, licence BSD 3-Clause.
+- [MapTiler](https://www.maptiler.com/copyright/) — fonds Sombre, Plan et Satellite. La clé « navigateur » est celle de PEPPER (publique par nature, quota partagé) : à restreindre au domaine `sopp24.github.io` dans le tableau de bord MapTiler.
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) et [OpenMapTiles](https://openmaptiles.org/) — données des cartes ; [OpenFreeMap](https://openfreemap.org/) pour le repli.
+- [Dark Matter](https://github.com/openmaptiles/dark-matter-gl-style) — style sombre embarqué (licence dans `assets/vendor/dark-matter/`).
+- [Esri](https://www.esri.com/) — imagerie de repli pour le satellite.
 - [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) — recherche d’adresse à la demande.
 - [OSRM](https://project-osrm.org/) et [OSM Routing](https://routing.openstreetmap.de/) — calcul des parcours.
 

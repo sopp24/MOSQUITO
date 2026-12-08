@@ -1,16 +1,14 @@
-const CACHE_NAME = "spaniel-shell-v7";
+const CACHE_NAME = "spaniel-shell-v8";
 const SHELL = [
-  "./", "./index.html", "./styles.css", "./app.js", "./data.js", "./logic.js",
+  "./", "./index.html", "./styles.css", "./app.js", "./data.js", "./logic.js", "./basemap.js",
   "./icon.svg", "./favicon.svg", "./favicon.ico", "./manifest.webmanifest",
   "./assets/icons/apple-touch-icon.png", "./assets/icons/icon-192.png", "./assets/icons/icon-512.png",
   "./sopp-gate.js", "./sopp-home-float.js",
-  "./assets/vendor/leaflet/leaflet.css",
-  "./assets/vendor/leaflet/leaflet.js",
-  "./assets/vendor/leaflet/images/marker-icon.png",
-  "./assets/vendor/leaflet/images/marker-icon-2x.png",
-  "./assets/vendor/leaflet/images/marker-shadow.png",
-  "./assets/vendor/leaflet/images/layers.png",
-  "./assets/vendor/leaflet/images/layers-2x.png"
+  "./assets/vendor/maplibre/maplibre-gl.css",
+  "./assets/vendor/maplibre/maplibre-gl.js",
+  "./assets/vendor/dark-matter/style.json",
+  "./assets/vendor/dark-matter/circle-11.svg",
+  "./assets/vendor/dark-matter/oneway.svg"
 ];
 
 self.addEventListener("install", event => {

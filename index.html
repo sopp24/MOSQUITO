@@ -16,9 +16,9 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./assets/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="./assets/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="./styles.css">
-  <script src="./assets/vendor/leaflet/leaflet.js" defer></script>
+  <script src="./assets/vendor/maplibre/maplibre-gl.js" defer></script>
   <script type="module" src="./app.js"></script>
   <script src="./sopp-home-float.js" defer></script>
 </head>
@@ -57,6 +57,9 @@
       <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.1"/></symbol>
       <symbol id="i-metro" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="13" rx="3.5"/><path d="M5 11h14M8.5 20l1.5-3.5M15.5 20L14 16.5"/><circle cx="9" cy="13.8" r=".7" fill="currentColor"/><circle cx="15" cy="13.8" r=".7" fill="currentColor"/></symbol>
+    
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 16.5 9 5 9-5"/></symbol>
+      <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path class="needle-n" d="M12 4.5 15 12H9Z"/><path class="needle-s" d="M12 19.5 9 12h6Z"/></symbol>
     </defs>
   </svg>
 
@@ -87,6 +90,15 @@
       </div>
     </div>
     <div class="menu-group">
+      <p class="menu-label" id="basemap-label">Fond de carte</p>
+      <div class="segmented four" id="basemap-segment" role="radiogroup" aria-labelledby="basemap-label">
+        <button type="button" role="radio" data-basemap-choice="auto">Auto</button>
+        <button type="button" role="radio" data-basemap-choice="dark">Sombre</button>
+        <button type="button" role="radio" data-basemap-choice="plan">Plan</button>
+        <button type="button" role="radio" data-basemap-choice="satellite">Satellite</button>
+      </div>
+    </div>
+    <div class="menu-group">
       <p class="menu-label" id="mode-label">Déplacement</p>
       <div class="segmented" id="mode-segment" role="radiogroup" aria-labelledby="mode-label">
         <button type="button" role="radio" data-mode-choice="walk"><svg class="ico"><use href="#i-walk"/></svg>À pied</button>
@@ -100,7 +112,19 @@
     <div class="menu-actions">
       <button class="menu-item" id="export-day" type="button"><svg class="ico"><use href="#i-download"/></svg>Exporter la journée (.ics)</button>
     </div>
-    <p class="menu-foot">Carte © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a> · Trajets <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a>. Ton programme et ta position restent sur cet appareil.</p>
+    <p class="menu-foot">Carte © <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Trajets <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a>. Ton programme et ta position restent sur cet appareil.</p>
+  </div>
+
+  <!-- Fond de carte -->
+  <div class="layers-pop" id="layers-pop" role="dialog" aria-label="Fond de carte" hidden>
+    <p class="menu-label">Fond de carte</p>
+    <div class="layer-grid" role="radiogroup" aria-label="Fond de carte">
+      <button type="button" role="radio" data-basemap-choice="auto"><i class="swatch swatch-auto" aria-hidden="true"></i><span>Auto</span></button>
+      <button type="button" role="radio" data-basemap-choice="dark"><i class="swatch swatch-dark" aria-hidden="true"></i><span>Sombre</span></button>
+      <button type="button" role="radio" data-basemap-choice="plan"><i class="swatch swatch-plan" aria-hidden="true"></i><span>Plan</span></button>
+      <button type="button" role="radio" data-basemap-choice="satellite"><i class="swatch swatch-sat" aria-hidden="true"></i><span>Satellite</span></button>
+    </div>
+    <p class="layers-note" id="layers-note">Auto : fond sombre la nuit, plan le jour.</p>
   </div>
 
   <!-- Activité en cours / suivante (après « Je lance la journée ») -->
@@ -115,6 +139,12 @@
 
   <!-- Commandes de la carte -->
   <div class="fabs" id="fabs">
+    <button class="icon-btn fab-small" id="layers-button" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="layers-pop" aria-label="Fond de carte" title="Fond de carte"><svg class="ico"><use href="#i-layers"/></svg></button>
+    <div class="view-group" role="radiogroup" aria-label="Type de vue">
+      <button type="button" role="radio" id="view-top" data-view-choice="top" aria-checked="true" aria-label="Vue du dessus" title="Vue du dessus">2D</button>
+      <button type="button" role="radio" id="view-nav" data-view-choice="nav" aria-checked="false" aria-label="Vue 3D (navigation)" title="Vue 3D (navigation)">3D</button>
+    </div>
+    <button class="icon-btn fab-small" id="compass-button" type="button" aria-label="Remettre le nord en haut" title="Remettre le nord en haut" hidden><svg class="ico" id="compass-icon"><use href="#i-compass"/></svg></button>
     <div class="zoom-group desktop-only" role="group" aria-label="Zoom">
       <button class="icon-btn" id="zoom-in" type="button" aria-label="Zoom avant"><svg class="ico"><use href="#i-plus"/></svg></button>
       <button class="icon-btn" id="zoom-out" type="button" aria-label="Zoom arrière"><svg class="ico"><use href="#i-minus"/></svg></button>

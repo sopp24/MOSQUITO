@@ -2,8 +2,13 @@ import { DAYS } from "./data.js";
 import {
   parseMinutes, formatClock, formatSpan, formatIn, formatDistance, formatDuration, isoDate, minutesOfDay,
   hasPosition, haversine, projectOnLine, remainingLine, getDayStatus, layoutDayEvents, agendaRange, planRoute,
-  pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M
+  pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M,
+  circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
 } from "./logic.js";
+import {
+  BASEMAP_CHOICES, BASEMAP_LABELS, DARK_MATTER_URL, DARK_MATTER_ICONS, BUILDINGS_LAYER_ID, resolveBasemap, maptilerStyleUrl,
+  rasterFallbackStyle, fallbackStyle, findBuildingTarget, buildingLayerSpec
+} from "./basemap.js";
 
 /* =========================================================================
    SPANIEL — interface : carte plein écran, itinéraire, agenda, « Je lance la journée »,
@@ -21,25 +26,20 @@ const ROUTERS = {
   car: "https://routing.openstreetmap.de/routed-car/route/v1/driving/"
 };
 const MODE_LABEL = { walk: "à pied", bike: "à vélo", car: "en voiture" };
-const TILES = {
-  light: { url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", sub: "abcd" },
-  dark: { url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", sub: "abcd" }
-};
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 const REROUTE_MIN_GAP_MS = 15000;
 const TICK_MS = 15000;
 const SIM_SPEEDS = [1, 60];
 
 const state = {
   dayIndex: 0, mode: "walk", themePref: "auto", theme: "light",
-  zonesVisible: true, autoReroute: true,
+  zonesVisible: true, autoReroute: true, basemapPref: "auto", basemap: "dark", viewMode: "top",
   view: "itinerary", filter: "all", selectedId: null, sheet: "peek", panelCollapsed: false,
   nowCompact: false,
   run: { active: false, dayIndex: 0, sim: null },
-  gps: { watchId: null, pending: false, position: null, follow: false, startedByRun: false, pendingManual: false },
+  gps: { watchId: null, pending: false, position: null, follow: false, startedByRun: false, pendingManual: false, heading: null, speed: null, previous: null, trail: [] },
   route: { token: 0, busy: false, plan: null, leg: null, segments: [], approx: false, error: false },
   offCount: 0, lastRerouteAt: 0, signature: null,
-  map: null, tiles: null, tileTheme: null, layers: {}, userMarker: null, userAccuracy: null
+  map: null, styleReady: false, buildings: false, markers: [], tips: [], hoverPopup: null, userMarker: null, navBearing: null
 };
 const routeCache = new Map();
 let editingStopId = null;
@@ -82,7 +82,7 @@ function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       theme: state.themePref, mode: state.mode, dayIndex: state.dayIndex,
-      zones: state.zonesVisible, autoReroute: state.autoReroute,
+      zones: state.zonesVisible, autoReroute: state.autoReroute, basemap: state.basemapPref, view: state.viewMode,
       run: state.run.active && !state.run.sim ? { active: true, dayIndex: state.run.dayIndex } : null,
       stops: DAYS.map(d => d.stops.map(s => ({ id: s.id, selected: s.selected, done: !!s.done }))),
       customStops: DAYS.map(d => d.stops.filter(s => s.custom).map(s => ({ ...s })))
@@ -98,6 +98,8 @@ function restoreState() {
   if (["walk", "bike", "car"].includes(saved.mode)) state.mode = saved.mode;
   if (Number.isInteger(saved.dayIndex) && saved.dayIndex >= 0 && saved.dayIndex < DAYS.length) state.dayIndex = saved.dayIndex;
   if (typeof saved.zones === "boolean") state.zonesVisible = saved.zones;
+  if (BASEMAP_CHOICES.includes(saved.basemap)) state.basemapPref = saved.basemap;
+  if (saved.view === "nav" || saved.view === "top") state.viewMode = saved.view;
   if (typeof saved.autoReroute === "boolean") state.autoReroute = saved.autoReroute;
   if (Array.isArray(saved.stops)) {
     DAYS.forEach((d, di) => {
@@ -147,72 +149,341 @@ function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
   const meta = $('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", state.theme === "dark" ? "#23262a" : "#f8f9fa");
-  updateTiles();
+  applyBasemap();
   syncSettingsUi();
   if (state.map) { renderMarkers(); drawRoute(); }
 }
 
-function updateTiles() {
-  if (!state.map || !window.L || state.tileTheme === state.theme) return;
-  if (state.tiles) state.map.removeLayer(state.tiles);
-  const cfg = TILES[state.theme];
-  state.tiles = L.tileLayer(cfg.url, { maxZoom: 19, subdomains: cfg.sub, detectRetina: true, attribution: ATTRIBUTION, crossOrigin: true });
-  state.tiles.addTo(state.map);
-  state.tileTheme = state.theme;
-}
-
 /* ------------------------------------------------------------------------ carte */
+
+const NAV_PITCH = 62;
+const NAV_ZOOM = 17;
+const STYLE_TIMEOUT_MS = 9000;
+const EMPTY_FC = { type: "FeatureCollection", features: [] };
+const lonLat = c => [c[1], c[0]];
+
+/** Données des couches dessinées sur la carte (conservées pour être rechargées avec le style). */
+const overlay = { zones: EMPTY_FC, route: EMPTY_FC, leg: EMPTY_FC, accuracy: EMPTY_FC };
+let styleTimer = 0;
+let styleTried = 0;
+let darkMatterJson = null;
+
+function showMapError(message) {
+  const target = $("#map");
+  target.innerHTML = '<div class="map-error"><p>' + esc(message) + '</p><button class="btn btn-tonal" type="button" id="map-retry">Réessayer</button></div>';
+  $("#map-retry").addEventListener("click", () => location.reload());
+}
 
 function initMap() {
   const target = $("#map");
-  if (!window.L || !L.map) {
-    target.innerHTML = '<p style="padding:96px 24px;text-align:center;color:var(--muted)">La carte n’a pas pu être chargée. Vérifie ta connexion internet puis recharge la page.</p>';
+  if (!window.maplibregl) { showMapError("La carte n’a pas pu être chargée. Vérifie ta connexion internet."); return; }
+  state.basemap = resolveBasemap(state.basemapPref, state.theme);
+  let map;
+  try {
+    map = new maplibregl.Map({
+      container: target, style: maptilerStyleUrl(state.basemap), center: [2.337, 48.862], zoom: 12.5,
+      attributionControl: false, maxPitch: 75, fadeDuration: 120, pitch: state.viewMode === "nav" ? NAV_PITCH : 0
+    });
+  } catch (error) {
+    showMapError("Ta carte nécessite WebGL, qui n’est pas disponible sur cet appareil ou ce navigateur.");
     return;
   }
-  const map = L.map(target, { zoomControl: false, zoomSnap: 0.5, zoomDelta: 1, wheelPxPerZoomLevel: 90 }).setView([48.862, 2.337], 13);
   state.map = map;
-  ["zones", "route", "markers", "me"].forEach(name => { state.layers[name] = L.layerGroup().addTo(map); });
-  map.on("dragstart", () => { if (state.gps.follow) { state.gps.follow = false; syncGpsUi(); } });
-  updateTiles();
+  map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
+  map.on("style.load", onStyleLoad);
+  map.on("styleimagemissing", event => addDarkMatterIcon(event.id));
+  map.on("error", event => {
+    if (!state.styleReady && event && event.error && !event.sourceId && !event.tile) {
+      clearTimeout(styleTimer);
+      styleTimer = setTimeout(escalateStyle, 300);
+    }
+  });
+  map.on("move", syncCompass);
+  map.on("pitchend", event => {
+    if (!event.originalEvent) return;
+    const nav = map.getPitch() >= 25;
+    if (nav !== (state.viewMode === "nav")) setViewMode(nav ? "nav" : "top", { camera: false });
+  });
+  map.on("dragstart", () => { if (state.gps.follow) { state.gps.follow = false; syncGpsUi(); applyPadding(); } });
+  armStyleTimer();
+  syncCompass();
 }
+
+/* ---- fonds de carte : MapTiler, puis repli (Dark Matter embarqué / OpenFreeMap / Esri / raster) */
+
+function armStyleTimer() {
+  clearTimeout(styleTimer);
+  styleTimer = setTimeout(() => { if (!state.styleReady) escalateStyle(); }, STYLE_TIMEOUT_MS);
+}
+
+async function loadJson(url) {
+  if (darkMatterJson && url === DARK_MATTER_URL) return darkMatterJson;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("style introuvable");
+  const data = await response.json();
+  if (url === DARK_MATTER_URL) darkMatterJson = data;
+  return data;
+}
+
+function escalateStyle() {
+  const map = state.map, name = state.basemap;
+  if (!map || state.styleReady) return;
+  styleTried += 1;
+  if (styleTried === 1) fallbackStyle(name, loadJson).then(style => { if (state.map && state.basemap === name && !state.styleReady) { map.setStyle(style, { diff: false }); armStyleTimer(); } });
+  else if (styleTried === 2) map.setStyle(rasterFallbackStyle(name), { diff: false });
+}
+
+function addDarkMatterIcon(id) {
+  const file = DARK_MATTER_ICONS[id], map = state.map;
+  if (!file || !map || map.hasImage(id)) return;
+  const image = new Image();
+  image.onload = () => { try { if (state.map && !state.map.hasImage(id)) state.map.addImage(id, image); } catch (error) { /* ignoré */ } };
+  image.src = file;
+}
+
+/** (Re)charge le fond de carte voulu si le fond effectif a changé. */
+function applyBasemap({ force = false } = {}) {
+  const next = resolveBasemap(state.basemapPref, state.theme);
+  const changed = next !== state.basemap;
+  state.basemap = next;
+  syncSettingsUi();
+  if (!state.map || (!changed && !force)) return;
+  state.styleReady = false; styleTried = 0;
+  state.map.setStyle(maptilerStyleUrl(next), { diff: false });
+  armStyleTimer();
+}
+
+function setBasemapPref(pref) {
+  if (!BASEMAP_CHOICES.includes(pref) || pref === state.basemapPref) { setLayersPop(false); return; }
+  state.basemapPref = pref;
+  saveState();
+  applyBasemap();
+  setLayersPop(false);
+  showToast("Fond de carte : " + BASEMAP_LABELS[pref] + (pref === "auto" ? " (" + BASEMAP_LABELS[state.basemap].toLowerCase() + " actuellement)" : "") + ".");
+}
+
+function firstSymbolId() {
+  const layers = state.map.getStyle().layers || [];
+  const symbol = layers.find(layer => layer.type === "symbol");
+  return symbol ? symbol.id : undefined;
+}
+
+/** Ajoute (ou rajoute après un changement de style) les couches propres à SPANIEL. */
+function onStyleLoad() {
+  const map = state.map;
+  if (!map) return;
+  state.styleReady = true;
+  clearTimeout(styleTimer);
+  const before = firstSymbolId(), dark = state.basemap === "dark";
+  const casing = dark ? "#0f1318" : "#ffffff";
+  try {
+    const target = findBuildingTarget(map.getStyle());
+    state.buildings = !!target.has3d || !!target.source;
+    if (target.source) map.addLayer(buildingLayerSpec(target, dark ? "dark" : "light"), target.beforeId);
+    map.addSource("spaniel-zones", { type: "geojson", data: overlay.zones });
+    map.addLayer({ id: "spaniel-zones-fill", type: "fill", source: "spaniel-zones", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.14 } }, before);
+    map.addLayer({ id: "spaniel-zones-line", type: "line", source: "spaniel-zones", paint: { "line-color": ["get", "color"], "line-width": 1.8, "line-dasharray": [3, 3], "line-opacity": 0.9 } }, before);
+    map.addSource("spaniel-route", { type: "geojson", data: overlay.route });
+    map.addLayer({ id: "spaniel-route-casing", type: "line", source: "spaniel-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": casing, "line-width": 9, "line-opacity": 0.9 } }, before);
+    map.addLayer({ id: "spaniel-route-line", type: "line", source: "spaniel-route", filter: ["!", ["get", "approx"]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 5, "line-opacity": ["get", "opacity"] } }, before);
+    map.addLayer({ id: "spaniel-route-approx", type: "line", source: "spaniel-route", filter: ["get", "approx"], layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1, 2], "line-opacity": 0.95 } }, before);
+    map.addSource("spaniel-leg", { type: "geojson", data: overlay.leg });
+    map.addLayer({ id: "spaniel-leg-casing", type: "line", source: "spaniel-leg", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": casing, "line-width": 11, "line-opacity": 0.95 } }, before);
+    map.addLayer({ id: "spaniel-leg-line", type: "line", source: "spaniel-leg", filter: ["!", ["get", "approx"]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#1a73e8", "line-width": 6.5 } }, before);
+    map.addLayer({ id: "spaniel-leg-approx", type: "line", source: "spaniel-leg", filter: ["get", "approx"], layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": "#1a73e8", "line-width": 5, "line-dasharray": [1, 2] } }, before);
+    map.addSource("spaniel-accuracy", { type: "geojson", data: overlay.accuracy });
+    map.addLayer({ id: "spaniel-accuracy-fill", type: "fill", source: "spaniel-accuracy", paint: { "fill-color": "#1a73e8", "fill-opacity": 0.12 } }, before);
+  } catch (error) {
+    console.error("SPANIEL carte :", error);
+  }
+  syncBuildings();
+}
+
+function setOverlay(name, sourceId, data) {
+  overlay[name] = data;
+  const source = state.map && state.styleReady ? state.map.getSource(sourceId) : null;
+  if (source) source.setData(data);
+}
+
+/** Bâtiments en relief : seulement en vue 3D, et si le fond de carte les fournit. */
+function syncBuildings() {
+  const map = state.map;
+  if (!map || !state.styleReady || !map.getLayer(BUILDINGS_LAYER_ID)) return;
+  map.setLayoutProperty(BUILDINGS_LAYER_ID, "visibility", state.viewMode === "nav" ? "visible" : "none");
+}
+
+/* ---- cadrage : les zones masquées par le panneau ou la feuille sont exclues */
 
 function mapInsets() {
   if (isDesktop()) {
-    const left = state.panelCollapsed ? 56 : 408 + 36;
-    return { top: state.run.active ? 190 : 40, right: 40, bottom: 110, left };
+    const left = state.panelCollapsed ? 72 : 408 + 12 + 56;
+    return { top: state.run.active ? 210 : 84, right: 72, bottom: 120, left };
   }
   const nowCard = $("#now-card");
   const nowH = nowCard && !nowCard.hidden ? nowCard.offsetHeight + 8 : 0;
-  return { top: 70 + nowH, right: 72, bottom: SHEET[state.sheet] + 84, left: 24 };
+  return { top: 70 + nowH + 40, right: 76, bottom: SHEET[state.sheet] + 84, left: 36 };
 }
 
-/** Centre la carte pour que le point soit dans la partie visible (hors panneau / feuille). */
+/** En navigation 3D qui suit la position, le curseur se place dans le tiers inférieur de l’écran. */
+function navFollowing() {
+  return state.viewMode === "nav" && state.gps.follow && !!state.gps.position && !state.run.sim;
+}
+
+function cameraPadding() {
+  const ins = mapInsets();
+  if (state.map && navFollowing()) {
+    const size = state.map.getContainer().getBoundingClientRect();
+    ins.top += Math.max(0, (size.height - ins.top - ins.bottom) * 0.36);
+  }
+  return ins;
+}
+
+function applyPadding(animate = true) {
+  if (!state.map) return;
+  const padding = cameraPadding(), current = state.map.getPadding();
+  if (["top", "right", "bottom", "left"].every(side => Math.abs((current[side] || 0) - padding[side]) < 1)) return;
+  if (animate && !prefersReducedMotion()) state.map.easeTo({ padding, duration: 300, essential: true });
+  else state.map.setPadding(padding);
+}
+
+const cameraDuration = ms => (prefersReducedMotion() ? 0 : ms);
+
+/** Centre la carte sur un point, dans la partie visible (hors panneau / feuille). */
 function focusOn(lat, lon, zoom) {
   if (!state.map) return;
-  const map = state.map, ins = mapInsets(), size = map.getSize();
-  const z = zoom || Math.max(map.getZoom(), 15.5);
-  const cx = ins.left + (size.x - ins.left - ins.right) / 2, cy = ins.top + (size.y - ins.top - ins.bottom) / 2;
-  const centerPx = map.project([lat, lon], z).subtract([cx - size.x / 2, cy - size.y / 2]);
-  const center = map.unproject(centerPx, z);
-  if (prefersReducedMotion()) map.setView(center, z, { animate: false });
-  else map.flyTo(center, z, { duration: 0.6 });
+  state.map.setPadding(cameraPadding());
+  state.map.flyTo({ center: [lon, lat], zoom: zoom || Math.max(state.map.getZoom(), 15), duration: cameraDuration(650), essential: true });
+}
+
+/** Pitch et cap voulus par la vue courante (dessus : nord en haut ; navigation : incliné, dans le sens du tracé). */
+function viewCamera() {
+  if (state.viewMode === "nav") return { pitch: NAV_PITCH, bearing: currentNavBearing() ?? (state.map ? state.map.getBearing() : 0) };
+  return { pitch: 0, bearing: 0 };
 }
 
 function fitPoints(points, maxZoom) {
   if (!state.map || !points.length) return;
-  const ins = mapInsets();
-  if (points.length === 1) { focusOn(points[0][0], points[0][1], maxZoom || 16); return; }
-  state.map.fitBounds(L.latLngBounds(points), {
-    paddingTopLeft: [ins.left, ins.top], paddingBottomRight: [ins.right, ins.bottom], maxZoom: maxZoom || 16, animate: !prefersReducedMotion()
-  });
+  if (points.length === 1) { focusOn(points[0][0], points[0][1], maxZoom || 15.5); return; }
+  const bounds = new maplibregl.LngLatBounds(lonLat(points[0]), lonLat(points[0]));
+  points.forEach(point => bounds.extend(lonLat(point)));
+  state.map.setPadding(cameraPadding());
+  state.map.fitBounds(bounds, { padding: 0, maxZoom: maxZoom || 15.5, duration: cameraDuration(750), essential: true, ...viewCamera() });
 }
 
-function fitDay() {
+function dayPoints() {
   const d = day(), points = d.stops.filter(s => s.selected && hasGeo(s)).map(s => [s.lat, s.lon]);
   const pos = effectivePosition();
   if (pos && isLiveDay(d)) points.push([pos.lat, pos.lon]);
-  fitPoints(points, 16);
+  return points;
 }
+
+function fitDay() { fitPoints(dayPoints(), 15.5); }
+
+/* ---- vues « dessus » et « 3D navigation » */
+
+function currentNavBearing() {
+  const g = state.gps, pos = effectivePosition();
+  const leg = state.route.leg && !state.route.leg.approx ? state.route.leg.coords : null;
+  const plan = state.route.plan;
+  const target = plan && plan.target ? plan.target : null;
+  const route = state.route.segments.length ? state.route.segments[0].coords : null;
+  return navigationBearing({ position: pos, heading: g.heading, speed: g.speed, previous: g.previous, leg, target, route });
+}
+
+function syncViewUi() {
+  const nav = state.viewMode === "nav";
+  $$("[data-view-choice]").forEach(button => button.setAttribute("aria-checked", String(button.dataset.viewChoice === (nav ? "nav" : "top"))));
+  document.body.dataset.view3d = String(nav);
+}
+
+function setViewMode(mode, { camera = true } = {}) {
+  if (mode !== "top" && mode !== "nav") return;
+  const changed = state.viewMode !== mode;
+  state.viewMode = mode;
+  if (changed) saveState();
+  syncViewUi();
+  syncBuildings();
+  const map = state.map;
+  if (!map || !camera) { if (map) applyPadding(); return; }
+  if (mode === "top") {
+    map.easeTo({ pitch: 0, bearing: 0, padding: cameraPadding(), duration: cameraDuration(800), essential: true });
+    return;
+  }
+  const pos = effectivePosition(), bearing = currentNavBearing();
+  if (pos && state.gps.watchId != null) {
+    state.gps.follow = true;
+    syncGpsUi();
+    map.easeTo({ center: [pos.lon, pos.lat], zoom: Math.max(map.getZoom(), NAV_ZOOM), pitch: NAV_PITCH, bearing: bearing ?? map.getBearing(), padding: cameraPadding(), duration: cameraDuration(1000), essential: true });
+    return;
+  }
+  if (state.run.active) {
+    const target = navigationFocus();
+    if (target) {
+      map.easeTo({ center: [target.lon, target.lat], zoom: Math.max(Math.min(map.getZoom(), 16.5), 15.5), pitch: NAV_PITCH, bearing: bearing ?? map.getBearing(), padding: cameraPadding(), duration: cameraDuration(1000), essential: true });
+      return;
+    }
+  }
+  // Sans position ni journée lancée : toute la journée, vue en relief.
+  if (dayPoints().length > 1) fitDay();
+  else map.easeTo({ pitch: NAV_PITCH, padding: cameraPadding(), duration: cameraDuration(900), essential: true });
+}
+
+/** Où regarder en 3D pendant une journée lancée sans GPS (ou simulée) : l’étape en cours, sinon la suivante. */
+function navigationFocus() {
+  const status = getDayStatus(DAYS[state.run.dayIndex].stops, nowMin());
+  return [status.current, status.next].find(s => s && hasGeo(s)) || null;
+}
+
+/** Caméra qui suit la position : nord en haut en vue du dessus ; en 3D, inclinée et orientée dans le sens de la marche. */
+function followCamera({ first = false } = {}) {
+  const map = state.map, pos = state.gps.position;
+  if (!map || !pos || !state.gps.follow) return;
+  const duration = first ? 800 : 900;
+  if (state.viewMode === "nav") {
+    const raw = currentNavBearing();
+    if (raw != null) state.navBearing = smoothBearing(state.navBearing ?? map.getBearing(), raw, first ? 1 : 0.4);
+    const options = {
+      center: [pos.lon, pos.lat], pitch: NAV_PITCH, bearing: state.navBearing ?? map.getBearing(),
+      zoom: first || map.getZoom() < 15.5 ? NAV_ZOOM : map.getZoom(), padding: cameraPadding(), duration: cameraDuration(duration), essential: true
+    };
+    if (!first) options.easing = t => t;
+    map.easeTo(options);
+  } else {
+    const options = { center: [pos.lon, pos.lat], padding: cameraPadding(), duration: cameraDuration(duration), essential: true };
+    if (first) options.zoom = Math.max(map.getZoom(), 15.5); else options.easing = t => t;
+    map.easeTo(options);
+  }
+}
+
+function syncCompass() {
+  const map = state.map, button = $("#compass-button");
+  if (!map || !button) return;
+  const bearing = map.getBearing();
+  button.hidden = Math.abs(bearing) < 1;
+  $("#compass-icon").style.transform = "rotate(" + (-bearing).toFixed(1) + "deg)";
+}
+
+function resetNorth() {
+  if (!state.map) return;
+  if (state.viewMode === "nav" && state.gps.follow) { state.gps.follow = false; syncGpsUi(); }
+  state.navBearing = null;
+  state.map.easeTo({ bearing: 0, padding: cameraPadding(), duration: cameraDuration(600), essential: true });
+}
+
+function setLayersPop(open) {
+  const pop = $("#layers-pop"), button = $("#layers-button");
+  pop.hidden = !open;
+  button.setAttribute("aria-expanded", String(open));
+  if (open) {
+    // Posée à gauche du bouton, alignée sur lui (sans passer sous les autres commandes).
+    const r = button.getBoundingClientRect();
+    pop.style.right = Math.round(window.innerWidth - r.left + 12) + "px";
+    pop.style.top = Math.round(Math.max(12, Math.min(r.top, window.innerHeight - pop.offsetHeight - 12))) + "px";
+    pop.style.bottom = "auto";
+  }
+}
+
+/* ---- repères, zones, tracé et position */
 
 function numbering(d) {
   const map = new Map();
@@ -234,53 +505,88 @@ function stopFlag(stop, status) {
   return "";
 }
 
+function clearMarkers() {
+  state.markers.forEach(marker => marker.remove());
+  state.tips.forEach(tip => tip.remove());
+  state.markers = []; state.tips = [];
+}
+
+function hoverTip() {
+  if (!state.hoverPopup) state.hoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, closeOnMove: false, offset: [0, -42], className: "pin-tip", anchor: "bottom" });
+  return state.hoverPopup;
+}
+
 function renderMarkers() {
   if (!state.map) return;
-  const { markers, zones } = state.layers;
-  markers.clearLayers(); zones.clearLayers();
+  clearMarkers();
   const d = day(), status = liveStatus(d), nums = numbering(d), color = dayColor(state.dayIndex);
+  const zones = [];
   d.stops.filter(hasGeo).forEach(s => {
     const flag = stopFlag(s, status);
     const classes = ["pin", s.kind === "zone" ? "is-zone" : "", flag ? "is-" + flag : "", !s.selected ? "is-off" : "", state.selectedId === s.id ? "is-selected" : ""].join(" ");
     const inner = flag === "done" ? ico("check") : "<b>" + nums.get(s.id) + "</b>";
-    const icon = L.divIcon({ className: "pin-wrap", html: '<div class="' + classes + '" style="--c:' + color + '"><span>' + inner + "</span></div>", iconSize: [32, 32], iconAnchor: [16, 38] });
-    const marker = L.marker([s.lat, s.lon], { icon, keyboard: true, title: s.title, riseOnHover: true, zIndexOffset: flag === "current" ? 800 : flag === "next" ? 500 : state.selectedId === s.id ? 600 : 0 }).addTo(markers);
-    marker.bindTooltip(esc(s.title), { direction: "top", offset: [0, -34], permanent: flag === "current" || flag === "next", opacity: 1 });
-    marker.on("click", () => selectStop(s.id, { fromMap: true }));
+    const el = document.createElement("div");
+    el.className = "pin-wrap";
+    el.setAttribute("role", "button"); el.tabIndex = 0; el.setAttribute("aria-label", s.title);
+    el.style.zIndex = flag === "current" ? 8 : flag === "next" ? 5 : state.selectedId === s.id ? 6 : 1;
+    el.innerHTML = '<div class="' + classes + '" style="--c:' + color + '"><span>' + inner + "</span></div>";
+    el.addEventListener("click", event => { event.stopPropagation(); selectStop(s.id, { fromMap: true }); });
+    el.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectStop(s.id, { fromMap: true }); } });
+    const marker = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -6] }).setLngLat([s.lon, s.lat]).addTo(state.map);
+    state.markers.push(marker);
+    if (flag === "current" || flag === "next") {
+      const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, closeOnMove: false, offset: [0, -42], className: "pin-tip", anchor: "bottom" }).setLngLat([s.lon, s.lat]).setText(s.title).addTo(state.map);
+      state.tips.push(tip);
+    } else {
+      el.addEventListener("mouseenter", () => hoverTip().setLngLat([s.lon, s.lat]).setText(s.title).addTo(state.map));
+      el.addEventListener("mouseleave", () => hoverTip().remove());
+    }
     if (s.kind === "zone" && state.zonesVisible && s.selected && !s.done) {
-      L.circle([s.lat, s.lon], { radius: s.radius || 220, color, weight: 1.5, opacity: 0.8, fillColor: color, fillOpacity: 0.1, dashArray: "6 7", interactive: false }).addTo(zones);
+      zones.push({ type: "Feature", properties: { color }, geometry: { type: "Polygon", coordinates: [circlePolygon(s, s.radius || 220)] } });
     }
   });
+  setOverlay("zones", "spaniel-zones", { type: "FeatureCollection", features: zones });
 }
 
 function drawRoute() {
   if (!state.map) return;
-  const layer = state.layers.route;
-  layer.clearLayers();
-  const surface = cssVar("--surface") || "#fff", color = dayColor(state.dayIndex), blue = state.theme === "dark" ? "#8ab4f8" : "#1a73e8";
-  const live = isLiveDay(day());
-  state.route.segments.forEach(seg => {
-    L.polyline(seg.coords, { color: surface, weight: 9, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
-    L.polyline(seg.coords, { color, weight: 5, opacity: live ? 0.8 : 0.95, lineCap: "round", lineJoin: "round", dashArray: seg.approx ? "2 9" : null, interactive: false }).addTo(layer);
-  });
-  const leg = state.route.leg;
+  const color = dayColor(state.dayIndex), live = isLiveDay(day());
+  const routeFeatures = state.route.segments.map(seg => ({
+    type: "Feature", properties: { color, approx: !!seg.approx, opacity: live ? 0.8 : 0.95 },
+    geometry: { type: "LineString", coordinates: seg.coords.map(lonLat) }
+  }));
+  setOverlay("route", "spaniel-route", { type: "FeatureCollection", features: routeFeatures });
+  const leg = state.route.leg, pos = effectivePosition();
+  const legFeatures = [];
   if (leg) {
-    const pos = effectivePosition();
     const coords = pos && !leg.approx ? remainingLine(pos, leg.coords) : leg.coords;
-    L.polyline(coords, { color: surface, weight: 11, opacity: 0.95, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
-    L.polyline(coords, { color: blue, weight: 6.5, opacity: 1, lineCap: "round", lineJoin: "round", dashArray: leg.approx ? "2 10" : null, interactive: false }).addTo(layer);
+    legFeatures.push({ type: "Feature", properties: { approx: !!leg.approx }, geometry: { type: "LineString", coordinates: coords.map(lonLat) } });
   }
+  setOverlay("leg", "spaniel-leg", { type: "FeatureCollection", features: legFeatures });
 }
 
 function drawMe() {
   if (!state.map) return;
-  const layer = state.layers.me, pos = state.gps.position;
-  layer.clearLayers();
-  state.userMarker = null;
-  if (!pos) return;
-  if (pos.accuracy > 20) L.circle([pos.lat, pos.lon], { radius: pos.accuracy, color: "#1a73e8", weight: 1, opacity: 0.35, fillColor: "#1a73e8", fillOpacity: 0.1, interactive: false }).addTo(layer);
-  const icon = L.divIcon({ className: "me-wrap", html: '<div class="me"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
-  state.userMarker = L.marker([pos.lat, pos.lon], { icon, interactive: false, zIndexOffset: 1500, keyboard: false }).addTo(layer);
+  const pos = state.gps.position;
+  if (!pos) {
+    if (state.userMarker) { state.userMarker.remove(); state.userMarker = null; }
+    setOverlay("accuracy", "spaniel-accuracy", EMPTY_FC);
+    return;
+  }
+  if (!state.userMarker) {
+    const el = document.createElement("div");
+    el.className = "me-wrap";
+    el.setAttribute("aria-label", "Ma position");
+    el.innerHTML = '<i class="me-cone"></i><div class="me"></div>';
+    state.userMarker = new maplibregl.Marker({ element: el, rotationAlignment: "map" }).setLngLat([pos.lon, pos.lat]).addTo(state.map);
+  }
+  state.userMarker.setLngLat([pos.lon, pos.lat]);
+  const heading = state.gps.heading;
+  const hasHeading = Number.isFinite(heading);
+  state.userMarker.getElement().classList.toggle("has-heading", hasHeading);
+  if (hasHeading) state.userMarker.setRotation(heading);
+  const features = pos.accuracy > 20 ? [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circlePolygon(pos, pos.accuracy)] } }] : [];
+  setOverlay("accuracy", "spaniel-accuracy", { type: "FeatureCollection", features });
 }
 
 /* --------------------------------------------------------------------- itinéraire */
@@ -353,7 +659,7 @@ async function calculateRoute({ reason = "plan" } = {}) {
     if (fromHere) fitPoints([[plan.leg.from.lat, plan.leg.from.lon], [plan.leg.to.lat, plan.leg.to.lon]], 17);
   } else if (reason === "auto") {
     showToast("Itinéraire recalculé depuis ta position.");
-  } else if (reason === "gps" && plan.leg && state.run.active) {
+  } else if (reason === "gps" && plan.leg && state.run.active && !navFollowing()) {
     fitPoints([[plan.leg.from.lat, plan.leg.from.lon], [plan.leg.to.lat, plan.leg.to.lon]], 16);
   }
 }
@@ -510,14 +816,15 @@ function beginRun(index, sim) {
   state.signature = null;
   document.body.classList.add("is-live");
   if (state.dayIndex !== index) { state.dayIndex = index; state.selectedId = null; }
-  if (!sim) startGps({ fromRun: true, follow: false });
+  if (!sim) startGps({ fromRun: true, follow: state.viewMode === "nav" });
   saveState();
   renderAll();
   tick();
   scheduleRoute(0);
   const status = getDayStatus(DAYS[index].stops, nowMin());
   const target = [status.current, status.next].find(s => s && hasGeo(s));
-  if (target) focusOn(target.lat, target.lon, 15.5); else fitDay();
+  if (state.viewMode === "nav") setViewMode("nav");
+  else if (target) focusOn(target.lat, target.lon, 15.5); else fitDay();
   if (state.sheet !== "peek" && !isDesktop()) setSheet("peek");
   showToast(sim ? "Simulation lancée : " + DAYS[index].name + "." : "Bonne journée ! SPANIEL suit ton programme.");
 }
@@ -530,6 +837,7 @@ function endDay() {
   if (state.gps.startedByRun) stopGps();
   saveState();
   renderAll();
+  applyPadding();
   scheduleRoute(0);
   showToast(wasSim ? "Simulation terminée." : "Journée terminée. À bientôt !");
 }
@@ -582,7 +890,8 @@ function startGps({ fromRun = false, follow = true } = {}) {
 
 function stopGps() {
   if (state.gps.watchId != null) navigator.geolocation.clearWatch(state.gps.watchId);
-  Object.assign(state.gps, { watchId: null, pending: false, position: null, follow: false, startedByRun: false, pendingManual: false });
+  Object.assign(state.gps, { watchId: null, pending: false, position: null, follow: false, startedByRun: false, pendingManual: false, heading: null, speed: null, previous: null, trail: [] });
+  state.navBearing = null;
   state.offCount = 0;
   hideOffroute();
   drawMe();
@@ -603,22 +912,26 @@ function onGpsError(error) {
 }
 
 function onPosition(position, first) {
-  const c = position.coords;
-  state.gps.position = { lat: c.latitude, lon: c.longitude, accuracy: c.accuracy || 0, ts: Date.now() };
-  state.gps.error = "";
+  const c = position.coords, g = state.gps;
+  const pos = { lat: c.latitude, lon: c.longitude, accuracy: c.accuracy || 0, ts: Date.now() };
+  // Cap et vitesse : ceux du GPS si l’on avance, sinon déduits des derniers déplacements.
+  g.trail.push(pos);
+  if (g.trail.length > 8) g.trail.shift();
+  g.previous = [...g.trail].reverse().find(p => distanceBetween(p, pos) >= MIN_TRACK_DISTANCE_M) || null;
+  g.speed = Number.isFinite(c.speed) ? c.speed : null;
+  const moving = g.speed != null && g.speed >= MIN_MOVING_SPEED_MS;
+  g.heading = Number.isFinite(c.heading) && moving ? c.heading : g.previous ? bearingDeg(g.previous, pos) : null;
+  g.position = pos;
+  g.error = "";
   drawMe();
   syncGpsUi();
   if (first) {
-    if (state.gps.follow) focusOn(c.latitude, c.longitude, 16);
-    if (state.gps.pendingManual) { state.gps.pendingManual = false; calculateRoute({ reason: "manual" }); }
+    if (g.follow) followCamera({ first: true });
+    if (g.pendingManual) { g.pendingManual = false; calculateRoute({ reason: "manual" }); }
     else if (isLiveDay(day())) calculateRoute({ reason: "gps" });
     return;
   }
-  if (state.gps.follow && state.map) {
-    const ins = mapInsets(), size = state.map.getSize(), z = state.map.getZoom();
-    const cx = ins.left + (size.x - ins.left - ins.right) / 2, cy = ins.top + (size.y - ins.top - ins.bottom) / 2;
-    state.map.setView(state.map.unproject(state.map.project([c.latitude, c.longitude], z).subtract([cx - size.x / 2, cy - size.y / 2]), z), z, { animate: !prefersReducedMotion() });
-  }
+  followCamera();
   if (state.route.leg) drawRoute();
   renderRouteChip();
   checkOffRoute_();
@@ -651,10 +964,10 @@ function hideOffroute() {
 }
 
 function followMe() {
-  const pos = state.gps.position;
   state.gps.follow = true;
-  if (pos) focusOn(pos.lat, pos.lon, Math.max(state.map ? state.map.getZoom() : 16, 16));
   syncGpsUi();
+  applyPadding(false);
+  followCamera({ first: true });
 }
 
 function syncGpsUi() {
@@ -922,6 +1235,7 @@ function setSheet(name) {
   const handle = $("#sheet-handle");
   handle.setAttribute("aria-expanded", String(name !== "peek"));
   handle.setAttribute("aria-label", name === "peek" ? "Agrandir le panneau" : name === "half" ? "Agrandir davantage le panneau" : "Réduire le panneau");
+  applyPadding();
 }
 
 function bindSheetDrag() {
@@ -988,6 +1302,7 @@ function setPanelCollapsed(collapsed) {
   state.panelCollapsed = collapsed;
   document.body.classList.toggle("panel-collapsed", collapsed);
   $("#panel-open").hidden = !collapsed;
+  applyPadding();
 }
 
 /* ----------------------------------------------------------------- menu et réglages */
@@ -995,6 +1310,9 @@ function setPanelCollapsed(collapsed) {
 function syncSettingsUi() {
   $$("[data-theme-choice]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.themeChoice === state.themePref)));
   $$("[data-mode-choice]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.modeChoice === state.mode)));
+  $$("[data-basemap-choice]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.basemapChoice === state.basemapPref)));
+  const note = $("#layers-note");
+  if (note) note.textContent = state.basemapPref === "auto" ? "Auto : " + (state.basemap === "dark" ? "fond sombre en ce moment (la nuit)" : "plan en ce moment (le jour)") + "." : "Fond choisi : " + BASEMAP_LABELS[state.basemapPref].toLowerCase() + ".";
   $("#switch-reroute").checked = state.autoReroute;
   $("#switch-zones").checked = state.zonesVisible;
 }
@@ -1183,6 +1501,11 @@ function bindEvents() {
   $("#zoom-out").addEventListener("click", () => state.map && state.map.zoomOut());
   $("#fit-button").addEventListener("click", () => { state.gps.follow = false; syncGpsUi(); fitDay(); });
   $("#locate-button").addEventListener("click", () => startGps({ follow: true }));
+  $$("[data-view-choice]").forEach(b => b.addEventListener("click", () => setViewMode(b.dataset.viewChoice)));
+  $("#compass-button").addEventListener("click", resetNorth);
+  $("#layers-button").addEventListener("click", event => { event.stopPropagation(); setLayersPop($("#layers-pop").hidden); });
+  $$("[data-basemap-choice]").forEach(b => b.addEventListener("click", () => setBasemapPref(b.dataset.basemapChoice)));
+  document.addEventListener("pointerdown", event => { if (!$("#layers-pop").hidden && !event.target.closest("#layers-pop, #layers-button")) setLayersPop(false); });
   $("#recalc-button").addEventListener("click", manualRecalc);
   $("#offroute-recalc").addEventListener("click", manualRecalc);
   $$("#menu [data-mode-choice]").forEach(b => b.addEventListener("click", () => setMode(b.dataset.modeChoice)));
@@ -1201,7 +1524,11 @@ function bindEvents() {
   // Menu
   $("#menu-button").addEventListener("click", event => { event.stopPropagation(); setMenu($("#menu").hidden); });
   document.addEventListener("pointerdown", event => { if (!$("#menu").hidden && !event.target.closest("#menu, #menu-button")) setMenu(false); });
-  document.addEventListener("keydown", event => { if (event.key === "Escape" && !$("#menu").hidden) { setMenu(false); $("#menu-button").focus(); } });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    if (!$("#menu").hidden) { setMenu(false); $("#menu-button").focus(); }
+    if (!$("#layers-pop").hidden) { setLayersPop(false); $("#layers-button").focus(); }
+  });
   $("#panel-collapse").addEventListener("click", () => setPanelCollapsed(true));
   $("#panel-open").addEventListener("click", () => setPanelCollapsed(false));
 
@@ -1218,7 +1545,7 @@ function bindEvents() {
   window.addEventListener("resize", () => {
     measureSheet();
     if (isDesktop()) document.documentElement.style.removeProperty("--sheet-h"); else setSheet(state.sheet);
-    if (state.map) state.map.invalidateSize();
+    if (state.map) { state.map.resize(); applyPadding(false); }
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { applyTheme(); tick(); } });
   setInterval(tick, TICK_MS);
@@ -1238,10 +1565,11 @@ function boot() {
   const realIndex = DAYS.findIndex(d => d.date === isoDate(new Date()));
   if (realIndex >= 0) state.dayIndex = realIndex;
   state.nowCompact = !isDesktop();
-  initMap();
   applyTheme();
+  initMap();
   bindEvents();
   bindSheetDrag();
+  syncViewUi();
   renderAll();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!isDesktop()) { measureSheet(); setSheet(state.sheet); } });
   fitDay();
@@ -1252,7 +1580,7 @@ function boot() {
   }
   tick();
   if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}), { once: true });
-  window.SPANIEL = { days: DAYS, state, startDay, recalculate: manualRecalc, locate: () => startGps({ follow: true }), selectDay };
+  window.SPANIEL = { days: DAYS, state, startDay, recalculate: manualRecalc, locate: () => startGps({ follow: true }), selectDay, setViewMode, setBasemap: setBasemapPref };
 }
 
 boot();

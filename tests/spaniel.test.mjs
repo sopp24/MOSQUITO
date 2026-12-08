@@ -64,7 +64,8 @@ test("le HTML a des identifiants uniques et tous les sélecteurs de l’applicat
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, "les id du HTML doivent être uniques");
   const wanted = new Set([...source.matchAll(/\$\(\s*["']#([A-Za-z0-9_-]+)["']/g)].map(match => match[1]));
-  const missing = [...wanted].filter(id => !ids.includes(id));
+  const dynamic = new Set([...source.matchAll(/\sid="([A-Za-z0-9_-]+)"/g)].map(match => match[1])); // créés par app.js lui-même
+  const missing = [...wanted].filter(id => !ids.includes(id) && !dynamic.has(id));
   assert.deepEqual(missing, [], "chaque sélecteur #id d’app.js doit exister dans index.html");
 });
 
@@ -143,4 +144,18 @@ test("le verrou SOPP et le bouton de retour au hub sont conservés", () => {
   assert.ok(html.indexOf("sopp-gate.js") > -1 && html.indexOf("sopp-gate.js") < html.indexOf("styles.css"), "sopp-gate.js doit être chargé en premier");
   assert.ok(html.includes("sopp-home-float.js"));
   assert.ok(source.includes("has-sopp-float"));
+});
+
+test("la carte MapLibre, les vues 2D/3D et les fonds de carte sont câblés (plus de Leaflet)", async () => {
+  assert.ok(/maplibre-gl\.js/.test(html) && /maplibre-gl\.css/.test(html), "MapLibre doit être chargé");
+  assert.ok(!/leaflet/i.test(html + source + serviceWorker), "Leaflet ne doit plus être référencé");
+  for (const feature of ["new maplibregl.Map", "setViewMode", "applyBasemap", "navigationBearing", "followCamera", "resetNorth", "setBasemap"]) {
+    assert.ok(source.includes(feature), "élément manquant : " + feature);
+  }
+  for (const id of ["view-top", "view-nav", "compass-button", "layers-button", "layers-pop"]) assert.ok(html.includes('id="' + id + '"'), "id manquant : " + id);
+  assert.ok(css.includes(".maplibregl-"), "styles MapLibre");
+  for (const file of ["maplibre/maplibre-gl.js", "maplibre/maplibre-gl.css", "dark-matter/style.json"]) {
+    await access(new URL("../assets/vendor/" + file, import.meta.url));
+  }
+  assert.ok(serviceWorker.includes("./basemap.js") && serviceWorker.includes("maplibre-gl.js"), "le service worker met en cache MapLibre et basemap.js");
 });

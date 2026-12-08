@@ -321,3 +321,93 @@ export function resolveTheme({ pref = "auto", system = null, minutes = 12 * 60 }
   if (system === "dark" || system === "light") return system;
   return minutes >= 18 * 60 || minutes < 7.5 * 60 ? "dark" : "light";
 }
+
+/* ----------------------------------------------- géométrie de carte et caméra 3D */
+
+const deg = r => r * 180 / Math.PI;
+
+/** Cap (0–360°, 0 = nord) du point a vers le point b. */
+export function bearingDeg(a, b) {
+  const y = Math.sin(rad(b.lon - a.lon)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon - a.lon));
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+
+/** Point atteint en partant de p dans la direction `bearing` (°) sur `distance` mètres. */
+export function destinationPoint(p, bearing, distance) {
+  const d = distance / EARTH_RADIUS_M, b = rad(bearing), lat1 = rad(p.lat), lon1 = rad(p.lon);
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b));
+  const lon2 = lon1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+  return { lat: deg(lat2), lon: ((deg(lon2) + 540) % 360) - 180 };
+}
+
+/** Cercle (anneau fermé de [lon, lat], format GeoJSON) : zones de balade et précision du GPS. */
+export function circlePolygon(center, radiusM, steps = 64) {
+  const ring = [];
+  for (let i = 0; i < steps; i++) {
+    const p = destinationPoint(center, (360 * i) / steps, radiusM);
+    ring.push([p.lon, p.lat]);
+  }
+  ring.push(ring[0]);
+  return ring;
+}
+
+/** Point situé à `distance` mètres du début d’une ligne [[lat, lon], …] (ou son extrémité). */
+export function pointAlong(coords, distance) {
+  if (!Array.isArray(coords) || !coords.length) return null;
+  let left = Math.max(0, distance);
+  for (let i = 0; i < coords.length - 1; i++) {
+    const a = { lat: coords[i][0], lon: coords[i][1] }, b = { lat: coords[i + 1][0], lon: coords[i + 1][1] };
+    const len = haversine(a, b);
+    if (len >= left && len > 0) { const t = left / len; return { lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t }; }
+    left -= len;
+  }
+  const last = coords[coords.length - 1];
+  return { lat: last[0], lon: last[1] };
+}
+
+/** Écart angulaire signé le plus court (−180…180) de `from` vers `to`. */
+export function angleDelta(from, to) {
+  return ((to - from + 540) % 360) - 180;
+}
+
+/** Interpole un cap vers un autre par le plus court chemin (k = part du chemin parcourue). */
+export function smoothBearing(previous, next, k = 0.35) {
+  if (!Number.isFinite(previous)) return Number.isFinite(next) ? next : 0;
+  if (!Number.isFinite(next)) return previous;
+  return (previous + angleDelta(previous, next) * Math.max(0, Math.min(1, k)) + 360) % 360;
+}
+
+export const MIN_MOVING_SPEED_MS = 0.8;
+export const MIN_TRACK_DISTANCE_M = 8;
+export const LOOK_AHEAD_M = 60;
+
+/**
+ * Cap de la caméra en vue 3D « navigation » : on regarde dans le sens de la marche.
+ * Priorité : le tracé devant soi → le cap du GPS (si l’on avance) → le dernier déplacement →
+ * la direction de la cible → le début du tracé affiché. null s’il n’y a rien à suivre.
+ * @param {{position?:object, heading?:number|null, speed?:number|null, previous?:object|null,
+ *          leg?:number[][]|null, target?:object|null, route?:number[][]|null}} input
+ */
+export function navigationBearing({ position = null, heading = null, speed = null, previous = null, leg = null, target = null, route = null } = {}) {
+  if (hasPosition(position)) {
+    if (Array.isArray(leg) && leg.length > 1) {
+      const { remaining } = projectOnLine(position, leg);
+      if (remaining > 15) {
+        const ahead = remainingLine(position, leg);
+        const p = pointAlong(ahead, Math.min(LOOK_AHEAD_M, remaining));
+        if (p && haversine(position, p) > 5) return bearingDeg(position, p);
+      }
+    }
+    if (Number.isFinite(heading) && Number.isFinite(speed) && speed >= MIN_MOVING_SPEED_MS) return (heading + 360) % 360;
+    if (hasPosition(previous) && haversine(previous, position) >= MIN_TRACK_DISTANCE_M) return bearingDeg(previous, position);
+    if (hasPosition(target) && haversine(position, target) > 10) return bearingDeg(position, target);
+  }
+  const line = Array.isArray(leg) && leg.length > 1 ? leg : Array.isArray(route) && route.length > 1 ? route : null;
+  if (line) {
+    const start = { lat: line[0][0], lon: line[0][1] };
+    const p = pointAlong(line, 250);
+    if (p && haversine(start, p) > 5) return bearingDeg(start, p);
+  }
+  return null;
+}
