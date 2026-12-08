@@ -1,4 +1,4 @@
-const CACHE_NAME = "spaniel-shell-v2";
+const CACHE_NAME = "spaniel-shell-v3";
 const SHELL = [
   "./","./index.html","./styles.css","./app.js","./icon.svg","./manifest.webmanifest",
   "./sopp-gate.js","./sopp-home-float.js","./assets/vendor/leaflet/leaflet.css",
