@@ -1,53 +1,55 @@
 # SPANIEL — Fidèle compagnon
 
-SPANIEL est un fidèle compagnon de séjour dédié à la préparation et à l’exploration de Paris. L’application regroupe la carte, le calendrier, les arrêts sélectionnés et le recalcul d’itinéraire dans une interface pensée pour ordinateur et téléphone.
+SPANIEL est un compagnon de séjour pour préparer et explorer Paris. L’interface s’inspire de Google Maps : **la carte occupe tout l’écran** et tout le reste s’organise autour d’elle — un panneau flottant sur ordinateur, une feuille coulissante en bas sur téléphone.
 
 ## Fonctions
 
-- Trois journées de séjour, avec leur programme et leurs zones de balade.
-- Carte Leaflet embarquée dans le dépôt, avec fond clair OpenStreetMap et fond sombre CARTO.
-- Étapes numérotées, sélection des arrêts et zones de promenade.
-- Calcul des trajets via OSRM selon le profil marche, vélo ou voiture.
-- GPS activé à la demande : la position n’est jamais demandée au chargement.
-- Détection indicative d’un écart au parcours, en dehors des zones de promenade ; le recalcul reste manuel.
-- Ajout, modification et suppression d’étapes personnelles.
-- Recherche facultative d’adresse lors de l’ajout ou de la modification d’un arrêt ; les recherches sont limitées en fréquence et mises en cache pendant la session. Si la recherche échoue, l’arrêt reste au calendrier et n’est pas ajouté au tracé.
-- Affichage de l’étape en cours ou de la prochaine étape.
-- Export de la journée sélectionnée vers un calendrier externe au format iCalendar (.ics).
-- Thème automatique selon les préférences de l’appareil, avec choix sombre ou clair.
-- Préférences et étapes personnelles stockées localement.
-- PWA et cache de l’interface statique ; les fonds de carte et le calcul d’itinéraire nécessitent une connexion.
+- **Carte plein écran** (100 % de la fenêtre) sur ordinateur comme sur mobile, avec zoom, « ajuster la vue », « ma position » et « recalculer » en boutons flottants.
+- **Itinéraire** : pour chaque journée, des arrêts et des zones de balade (cercles en pointillés), chacun avec sa description, son lieu et son horaire. Filtres « Arrêts » / « Zones de balade », sélection des étapes à tracer, marquage « Fait ».
+- **Agenda façon Google Agenda** : grille horaire de la journée (ou vue des trois jours), blocs positionnés à l’heure, chevauchements en colonnes, trait « maintenant », détail de l’étape au toucher.
+- **« Je lance la journée »** : au lieu d’un guidage « tournez à gauche », l’application affiche en direct l’**activité en cours** (avec une barre de progression et l’heure de fin) et la **suivante** (heure, lieu, temps de trajet). Le changement d’activité suit l’horloge, sans action de ta part.
+  - Pendant le séjour (11–13 décembre 2026), le bouton démarre la journée du jour avec l’heure réelle.
+  - Hors séjour, un mode **simulation** propose de rejouer la journée affichée à partir de son premier horaire, en temps réel ou accéléré (1 min = 1 s). La position réelle n’est pas utilisée pendant la simulation.
+- **Position en direct et recalcul** : une fois le GPS activé, ta position est suivie et le tracé « maintenant » relie ta position à l’étape visée. Si tu t’écartes du parcours (deux mesures consécutives hors tolérance, selon le mode et la précision du GPS), le **chemin le plus court** est recalculé automatiquement — ou une alerte te le propose si tu désactives le recalcul automatique. Le bouton **Recalculer** relance le calcul à tout moment depuis ta position.
+- **Thème sombre/clair automatique** : suit la préférence de l’appareil, ou à défaut l’heure (sombre de 18 h à 7 h 30) ; réglable dans le menu.
+- Trajets à pied, à vélo ou en voiture (OSRM) ; en cas de panne du service, le tracé est marqué comme approximatif.
+- Ajout, modification et suppression d’étapes personnelles (adresse recherchée à la demande), export de la journée au format iCalendar (.ics).
+- PWA : interface mise en cache ; fonds de carte et calcul d’itinéraire nécessitent une connexion.
 - Verrou SOPP Agents et bouton de retour au hub, avec les scripts communs.
 
 ## Programme de Paris
 
-Les données initiales couvrent le séjour du 11 au 13 décembre 2026 : Notre-Dame et le Marais le vendredi, le parcours de Noël le samedi soir, puis brunch, croisière et Trocadéro le dimanche. Les lieux qui ne sont pas encore précisément choisis restent des points indicatifs. Le transfert en métro et la croisière ne sont pas dessinés comme de faux parcours pédestres.
+Les données couvrent le séjour du 11 au 13 décembre 2026 : Notre-Dame et le Marais le vendredi, le parcours de Noël le samedi soir, puis brunch, croisière et Trocadéro le dimanche. Les lieux pas encore choisis restent des points indicatifs. Le transfert en métro et la croisière ne sont pas dessinés comme de faux parcours pédestres.
 
 ## Données et confidentialité
 
-Les sélections, étapes personnelles et préférences sont conservées dans le stockage local du navigateur. La géolocalisation utilise l’API native du navigateur, uniquement après autorisation. Les coordonnées ne sont envoyées au moteur OSRM que lorsqu’un recalcul est demandé. L’adresse d’un arrêt ajouté personnellement peut être envoyée à Nominatim pour une recherche ponctuelle ; cette requête ne part qu’après validation de l’ajout. Les données personnelles ne sont pas ajoutées au dépôt GitHub.
+Les sélections, étapes personnelles et préférences sont conservées dans le stockage local du navigateur. La géolocalisation utilise l’API native du navigateur, **uniquement après une action de ta part** (bouton « Ma position », interrupteur GPS, ou « Je lance la journée »). Si une journée était lancée à la fermeture, elle est reprise à la réouverture le même jour et le GPS est alors redemandé. Les coordonnées ne sont envoyées au moteur OSRM que pour calculer un trajet. L’adresse d’un arrêt ajouté personnellement peut être envoyée à Nominatim pour une recherche ponctuelle, après validation de l’ajout. Aucune donnée personnelle n’est ajoutée au dépôt GitHub.
 
 ## Développement
 
-Application statique : aucune compilation nécessaire. Ouvrir `index.html` depuis un serveur local ou une URL HTTPS. Le GPS nécessite une origine sécurisée.
+Application statique : aucune compilation. Ouvrir `index.html` depuis un serveur local ou une URL HTTPS (le GPS exige une origine sécurisée). Les tests se lancent avec `npm test` (Node 20+).
 
-- `index.html` : structure de l’application.
-- `styles.css` : interface responsive et thèmes.
-- `app.js` : programme, carte, calendrier et interactions.
-- `service-worker.js` : cache de l’interface.
-- `icon.svg`, `favicon.svg`, `favicon.ico` et `assets/icons/` : icônes de l’application (épagneul breton), favicon, icône Apple et icônes du manifeste, dont une version adaptative (`icon-maskable.svg`). Les PNG et le `.ico` sont générés à partir des SVG.
+- `index.html` : structure (carte, panneau, feuille mobile, menu, dialogues).
+- `styles.css` : interface responsive (≥ 900 px : panneau flottant ; sinon feuille coulissante) et thèmes.
+- `data.js` : le programme des trois journées (étapes, zones, horaires, coordonnées).
+- `logic.js` : logique pure et testée — horaires, activité en cours/suivante, agenda, plan de trajet, choix du chemin le plus court, sortie de parcours, thème automatique.
+- `app.js` : carte Leaflet, rendu de l’interface, GPS, simulation, interactions.
+- `service-worker.js` : cache de l’interface (réseau d’abord pour la page, cache puis mise à jour pour le reste).
+- `icon.svg`, `favicon.svg`, `favicon.ico` et `assets/icons/` : icônes (épagneul breton), générées à partir des SVG.
 - `assets/vendor/leaflet/` : Leaflet et ses ressources.
-- `tests/spaniel.test.mjs` : contrôles de cohérence du programme.
+- `tests/logic.test.mjs`, `tests/spaniel.test.mjs` : tests de la logique et de la cohérence du dépôt.
+
+Pour déboguer, `window.SPANIEL` expose l’état, `startDay()`, `recalculate()` et `selectDay()`.
 
 ## Cartographie et attribution
 
 - [Leaflet](https://leafletjs.com/) — licence BSD 2-Clause.
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) — attribution obligatoire et politique d’utilisation des tuiles.
-- [CARTO](https://carto.com/attributions) — fond sombre.
+- [CARTO](https://carto.com/attributions) — fonds de carte clair et sombre.
 - [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) — recherche d’adresse à la demande.
 - [OSRM](https://project-osrm.org/) et [OSM Routing](https://routing.openstreetmap.de/) — calcul des parcours.
 
-Les services publics de tuiles, de géocodage et de routage peuvent être soumis à des limites de débit et à des interruptions. En cas d’indisponibilité, SPANIEL indique qu’un tracé est approximatif au lieu de le présenter comme un itinéraire exact.
+Les services publics de tuiles, de géocodage et de routage peuvent être soumis à des limites de débit et à des interruptions.
 
 ## Déploiement
 

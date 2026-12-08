@@ -1,117 +1,146 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, access } from "node:fs/promises";
+import { DAYS } from "../data.js";
+import { parseMinutes } from "../logic.js";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 const [source, html, css, serviceWorker] = await Promise.all([
   read("app.js"), read("index.html"), read("styles.css"), read("service-worker.js")
 ]);
-const start = source.indexOf("  const DAYS = [");
-const end = source.indexOf("\n\n  const $ =", start);
-assert.ok(start >= 0 && end > start, "The itinerary data block must exist");
-const DAYS = Function(source.slice(start, end) + "; return DAYS;")();
 
-function minutes(value) {
-  if (!value) return null;
-  const parts = value.split(":").map(Number);
-  return parts[0] * 60 + parts[1];
-}
-
-test("the three itinerary days exist and have stable unique stop identifiers", () => {
-  assert.deepEqual(DAYS.map(day => day.date), ["2026-12-11","2026-12-12","2026-12-13"]);
+test("les trois journées existent et chaque étape a un identifiant stable et unique", () => {
+  assert.deepEqual(DAYS.map(day => day.date), ["2026-12-11", "2026-12-12", "2026-12-13"]);
   const ids = DAYS.flatMap(day => day.stops.map(stop => stop.id));
   assert.equal(new Set(ids).size, ids.length);
 });
 
-test("each day's schedule is chronological and has valid time ranges", () => {
+test("le programme de chaque journée est chronologique, avec des durées valides", () => {
   for (const day of DAYS) {
     let previous = -1;
     for (const stop of day.stops) {
-      const start = minutes(stop.start);
-      const end = minutes(stop.end);
+      const start = parseMinutes(stop.start), end = parseMinutes(stop.end);
       if (start !== null) {
-        assert.ok(start >= previous, day.name + ": " + stop.title + " is out of order");
+        assert.ok(start >= previous, day.name + " : « " + stop.title + " » est hors ordre");
         previous = start;
       }
-      if (start !== null && end !== null) assert.ok(end > start, day.name + ": " + stop.title + " has an invalid duration");
+      if (start !== null && end !== null) assert.ok(end > start, day.name + " : « " + stop.title + " » a une durée invalide");
     }
   }
 });
 
-test("the Saturday Christmas walk starts at the Samaritaine and ends at the Haussmann stores", () => {
+test("la balade de Noël du samedi va de la Samaritaine aux grands magasins", () => {
   const saturday = DAYS.find(day => day.id === "sat");
-  const order = ["sat-transfer","sat-samaritaine","sat-louvre","sat-vendome","sat-rue-paix","sat-opera-evening","sat-galeries","sat-printemps"];
-  const actual = saturday.stops.filter(stop => order.includes(stop.id)).map(stop => stop.id);
-  assert.deepEqual(actual, order);
+  const order = ["sat-transfer", "sat-samaritaine", "sat-louvre", "sat-vendome", "sat-rue-paix", "sat-opera-evening", "sat-galeries", "sat-printemps"];
+  assert.deepEqual(saturday.stops.filter(stop => order.includes(stop.id)).map(stop => stop.id), order);
   assert.equal(saturday.stops.find(stop => stop.id === "sat-transfer").selected, false);
   assert.equal(saturday.stops.find(stop => stop.id === "sat-samaritaine").start, "18:30");
 });
 
-test("metro and Seine cruise are not rendered as false walking connections", () => {
-  const saturday = DAYS.find(day => day.id === "sat");
-  const sunday = DAYS.find(day => day.id === "sun");
-  assert.equal(saturday.stops.find(stop => stop.id === "sat-samaritaine").breakBefore, true);
-  assert.equal(sunday.stops.find(stop => stop.id === "sun-trocadero").breakBefore, true);
+test("le métro et la croisière ne sont pas tracés comme de faux trajets à pied", () => {
+  assert.equal(DAYS.find(day => day.id === "sat").stops.find(stop => stop.id === "sat-samaritaine").breakBefore, true);
+  assert.equal(DAYS.find(day => day.id === "sun").stops.find(stop => stop.id === "sun-trocadero").breakBefore, true);
 });
 
-test("all selected stops have valid coordinates", () => {
+test("toute étape sélectionnée a des coordonnées valides ; les zones ont un rayon", () => {
   for (const day of DAYS) for (const stop of day.stops) {
-    if (!stop.selected) continue;
-    assert.ok(Number.isFinite(stop.lat) && Number.isFinite(stop.lon), day.name + ": " + stop.title + " has no coordinates");
-    assert.ok(Math.abs(stop.lat) <= 90 && Math.abs(stop.lon) <= 180);
+    if (stop.selected) {
+      assert.ok(Number.isFinite(stop.lat) && Number.isFinite(stop.lon), day.name + " : « " + stop.title + " » n’a pas de coordonnées");
+      assert.ok(Math.abs(stop.lat) <= 90 && Math.abs(stop.lon) <= 180);
+    }
+    if (stop.kind === "zone") assert.ok(stop.radius > 0, "« " + stop.title + " » est une zone sans rayon");
   }
 });
 
-test("the HTML has unique IDs and every app ID selector exists", () => {
-  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
-  assert.equal(new Set(ids).size, ids.length, "HTML IDs must be unique");
-  const missing = [...new Set([...source.matchAll(/\$\(["']#([A-Za-z0-9_-]+)["']\)/g)].map(match => match[1]))].filter(id => !ids.includes(id));
-  assert.deepEqual(missing, [], "Every app selector should point to an existing HTML ID");
+test("chaque étape a un titre, une description et un lieu (itinéraire lisible)", () => {
+  for (const day of DAYS) for (const stop of day.stops) {
+    assert.ok(stop.title && stop.title.length > 2, day.id + "/" + stop.id + " : titre manquant");
+    assert.ok(stop.note && stop.note.length > 5, day.id + "/" + stop.id + " : description manquante");
+    assert.ok(stop.place, day.id + "/" + stop.id + " : lieu manquant");
+  }
 });
 
-test("local HTML resources and service-worker pre-cache files exist", async () => {
-  const localRefs = [...html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)].map(match => match[1]);
+test("le HTML a des identifiants uniques et tous les sélecteurs de l’application existent", () => {
+  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, "les id du HTML doivent être uniques");
+  const wanted = new Set([...source.matchAll(/\$\(\s*["']#([A-Za-z0-9_-]+)["']/g)].map(match => match[1]));
+  const missing = [...wanted].filter(id => !ids.includes(id));
+  assert.deepEqual(missing, [], "chaque sélecteur #id d’app.js doit exister dans index.html");
+});
+
+test("les modules, le thème et le gabarit plein écran sont en place", () => {
+  assert.ok(/<script[^>]+type="module"[^>]+src="\.\/app\.js"/.test(html), "app.js doit être chargé comme module");
+  assert.ok(/<html[^>]+lang="fr"/.test(html), "la page doit être en français");
+  assert.ok(/viewport-fit=cover/.test(html), "viewport-fit=cover pour les écrans à encoche");
+  assert.ok(/id="map"/.test(html));
+  assert.ok(/<div[^>]+id="map"[^>]+class="map"|<div[^>]+class="map"[^>]+id="map"/.test(html), "la carte porte la classe .map");
+  assert.ok(/\.map\s*\{[^}]*position:\s*fixed[^}]*inset:\s*0/.test(css), "la carte doit occuper tout l’écran");
+  assert.ok(css.includes(':root[data-theme="dark"]'), "thème sombre");
+});
+
+test("l’interface est en français : aucun libellé anglais courant dans le HTML visible", () => {
+  const text = html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ");
+  for (const word of ["Loading", "Settings", "Directions", "Today", "Cancel", "Submit", "Recalculate", "Start day"]) {
+    assert.ok(!new RegExp("\\b" + word + "\\b").test(text), "libellé anglais trouvé : " + word);
+  }
+  for (const label of ["Je lance la journée", "Recalculer", "Agenda", "Itinéraire"]) assert.ok(html.includes(label) || source.includes(label), "libellé manquant : " + label);
+});
+
+test("les ressources locales du HTML et du service worker existent", async () => {
+  const localRefs = [...html.matchAll(/(?:src|href)="\.\/([^"?#]+)/g)].map(match => match[1]);
   const cachedRefs = [...serviceWorker.matchAll(/"\.\/([^"]+)"/g)].map(match => match[1]);
   const missing = [];
   for (const path of new Set([...localRefs, ...cachedRefs])) {
-    try { await access(new URL("../" + path, import.meta.url)); }
-    catch { missing.push(path); }
+    try { await access(new URL("../" + path, import.meta.url)); } catch { missing.push(path); }
   }
-  assert.deepEqual(missing, [], "Every local HTML and service-worker asset must exist");
+  assert.deepEqual(missing, [], "chaque ressource locale doit exister");
+  for (const file of ["data.js", "logic.js", "app.js", "styles.css"]) assert.ok(serviceWorker.includes('"./' + file + '"'), file + " doit être pré-mis en cache");
 });
 
-test("manifest icons exist, have the declared size and include a maskable PNG", async () => {
+test("les icônes du manifeste existent, ont la bonne taille et incluent un PNG adaptatif", async () => {
   const manifest = JSON.parse(await read("manifest.webmanifest"));
   const prefix = manifest.scope;
-  assert.ok(manifest.icons.some(icon => icon.purpose === "maskable" && icon.type === "image/png"), "A maskable PNG icon is required");
-  assert.ok(manifest.icons.every(icon => !icon.purpose.includes(" ")), "Icons must not mix purposes");
+  assert.ok(manifest.icons.some(icon => icon.purpose === "maskable" && icon.type === "image/png"), "un PNG adaptatif est requis");
+  assert.ok(manifest.icons.every(icon => !icon.purpose.includes(" ")), "ne pas mélanger les usages d’une icône");
   for (const icon of manifest.icons) {
-    assert.ok(icon.src.startsWith(prefix), icon.src + " must live under the manifest scope");
-    const path = icon.src.slice(prefix.length);
-    const data = await readFile(new URL("../" + path, import.meta.url));
-    if (icon.type === "image/png") {
-      assert.equal(data.readUInt32BE(16) + "x" + data.readUInt32BE(20), icon.sizes, path + " has an unexpected pixel size");
-    }
+    assert.ok(icon.src.startsWith(prefix), icon.src + " doit être dans le périmètre du manifeste");
+    const data = await readFile(new URL("../" + icon.src.slice(prefix.length), import.meta.url));
+    if (icon.type === "image/png") assert.equal(data.readUInt32BE(16) + "x" + data.readUInt32BE(20), icon.sizes, icon.src + " : taille inattendue");
   }
   const ico = await readFile(new URL("../favicon.ico", import.meta.url));
-  assert.equal(ico.readUInt16LE(2), 1, "favicon.ico must be an ICO file");
-  assert.ok(ico.readUInt16LE(4) >= 3, "favicon.ico should hold several sizes");
+  assert.equal(ico.readUInt16LE(2), 1, "favicon.ico doit être un fichier ICO");
+  assert.ok(ico.readUInt16LE(4) >= 3, "favicon.ico doit contenir plusieurs tailles");
 });
 
-test("personal stops can be added, edited, removed, saved and exported", () => {
-  for (const feature of ["submitPersonalStop","openPersonalStopDialog","removePersonalStop","customStops: DAYS.map","exportDayCalendar"]) {
-    assert.ok(source.includes(feature), "Missing feature: " + feature);
+test("l’application conserve l’ajout d’étapes personnelles, l’export et le stockage compatible", () => {
+  for (const feature of ["openStopDialog", "submitStop", "removeStop", "exportDayCalendar", "customStops:", 'STORAGE_KEY = "spaniel-state-v1"']) {
+    assert.ok(source.includes(feature), "fonction manquante : " + feature);
   }
 });
 
-test("geolocation is user-triggered and the Nominatim lookup is rate limited", () => {
-  assert.ok(source.includes('$("#location-button").addEventListener("click",startGps)'));
+test("le GPS est déclenché par l’utilisateur ; la recherche Nominatim est limitée en fréquence", () => {
+  assert.ok(source.includes('$("#locate-button").addEventListener("click"'));
   assert.ok(source.includes("lastPersonalGeocodeAt"));
   assert.ok(source.includes("1100 - (Date.now() - lastPersonalGeocodeAt)"));
+  assert.ok(!/watchPosition\([^)]*\)\s*;?\s*\n\s*boot/.test(source), "aucun suivi GPS ne doit démarrer sans action de l’utilisateur");
 });
 
-test("the responsive stylesheet is structurally balanced", () => {
-  assert.equal((css.match(/{/g) || []).length, (css.match(/}/g) || []).length);
-  assert.ok(css.includes("@media(max-width:980px)"));
-  assert.ok(css.includes("@media(max-width:560px)"));
+test("le suivi GPS, le recalcul manuel et le recalcul automatique sont câblés", () => {
+  for (const feature of ["watchPosition", "checkOffRoute", "manualRecalc", 'reason: "auto"', "pickShortestRoute", "#recalc-button", "#offroute-recalc", "#switch-reroute"]) {
+    assert.ok(source.includes(feature), "élément manquant : " + feature);
+  }
+});
+
+test("les gabarits adaptatifs (bureau / mobile) et le mode sombre sont définis", () => {
+  assert.equal((css.match(/{/g) || []).length, (css.match(/}/g) || []).length, "feuille de style équilibrée");
+  assert.ok(css.includes("@media (min-width: 900px)"), "gabarit bureau");
+  assert.ok(css.includes("@media (max-width: 899.98px)"), "gabarit mobile");
+  assert.ok(css.includes("prefers-reduced-motion"), "mouvement réduit");
+  assert.ok(css.includes("safe-area-inset"), "zones sûres des écrans à encoche");
+});
+
+test("le verrou SOPP et le bouton de retour au hub sont conservés", () => {
+  assert.ok(html.indexOf("sopp-gate.js") > -1 && html.indexOf("sopp-gate.js") < html.indexOf("styles.css"), "sopp-gate.js doit être chargé en premier");
+  assert.ok(html.includes("sopp-home-float.js"));
+  assert.ok(source.includes("has-sopp-float"));
 });

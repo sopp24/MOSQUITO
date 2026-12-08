@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <script src="./sopp-gate.js"></script>
-  <meta name="theme-color" content="#0b1017">
-  <meta name="description" content="SPANIEL, fidèle compagnon : carte interactive, calendrier et itinéraires intelligents pour ton week-end à Paris.">
+  <meta name="theme-color" content="#f8f9fa">
+  <meta name="description" content="SPANIEL, fidèle compagnon : carte plein écran, agenda du jour et itinéraires qui se recalculent pour ton week-end à Paris.">
   <meta name="color-scheme" content="dark light">
   <meta property="og:title" content="SPANIEL — Fidèle compagnon">
   <meta property="og:description" content="Ton programme parisien, tes étapes et tes itinéraires sur une seule carte.">
@@ -16,192 +16,228 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./assets/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="./styles.css">
   <script src="./assets/vendor/leaflet/leaflet.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script type="module" src="./app.js"></script>
   <script src="./sopp-home-float.js" defer></script>
 </head>
 <body>
-  <div class="ambient ambient-a" aria-hidden="true"></div>
-  <div class="ambient ambient-b" aria-hidden="true"></div>
+  <!-- Icônes (sprite) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.6L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4.6l1.7-1.6M20 20v-4.5h-4.5"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.8" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+      <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+      <symbol id="i-chev-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
+      <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M12.5 8.5l-2.5 4 2.5 2.5v5.5M12.5 8.5l3 3.5 2.5.5M10 12.5l-2.5 1.5M12.5 15l3 5.5"/></symbol>
+      <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5L9.5 9h6l3 7.5M9.5 9L12 16.5h-6.5M15.5 9l-1-2.5H17"/></symbol>
+      <symbol id="i-car" viewBox="0 0 24 24"><path d="M3 16.5V13l2-5.5h14L21 13v3.5H3zM3 13h18"/><circle cx="7.5" cy="16.5" r="1.8" fill="currentColor"/><circle cx="16.5" cy="16.5" r="1.8" fill="currentColor"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></symbol>
+      <symbol id="i-zone" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 3"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13M10 11v6M14 11v6"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+      <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></symbol>
+      <symbol id="i-nav" viewBox="0 0 24 24"><path d="M12 3l7 17-7-4-7 4z"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.1"/></symbol>
+      <symbol id="i-metro" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="13" rx="3.5"/><path d="M5 11h14M8.5 20l1.5-3.5M15.5 20L14 16.5"/><circle cx="9" cy="13.8" r=".7" fill="currentColor"/><circle cx="15" cy="13.8" r=".7" fill="currentColor"/></symbol>
+    </defs>
+  </svg>
 
-  <header class="topbar">
+  <!-- Carte plein écran -->
+  <div id="map" class="map" role="application" aria-label="Carte de l’itinéraire du jour"></div>
+
+  <!-- Marque et réglages (bureau : en tête du panneau ; mobile : flottant au-dessus de la carte) -->
+  <header class="brandbar" id="brandbar">
     <a class="brand" href="./" aria-label="SPANIEL, accueil">
-      <img src="./icon.svg" alt="" class="brand-icon">
-      <span class="brand-copy"><strong>SPANIEL</strong><small>FIDÈLE COMPAGNON</small></span>
+      <img src="./icon.svg" alt="" class="brand-icon" width="40" height="40">
+      <span class="brand-copy"><strong>SPANIEL</strong><small>Fidèle compagnon</small></span>
     </a>
-    <div class="top-actions">
-      <span class="gps-indicator" id="gps-indicator"><i></i><span>Localisation inactive</span></span>
-      <button class="icon-button" id="location-button" type="button" aria-label="Activer ma position" title="Activer ma position">◎ <span>Ma position</span></button>
-      <button class="icon-button theme-button" id="theme-button" type="button" aria-label="Changer le thème" title="Thème automatique">◐ <span>Auto</span></button>
+    <div class="brand-actions">
+      <button class="icon-btn" id="menu-button" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="Réglages" title="Réglages"><svg class="ico"><use href="#i-menu"/></svg></button>
+      <button class="icon-btn desktop-only" id="panel-collapse" type="button" aria-label="Réduire le panneau" title="Réduire le panneau"><svg class="ico"><use href="#i-chev-left"/></svg></button>
     </div>
   </header>
+  <button class="panel-tab" id="panel-open" type="button" aria-label="Afficher le panneau" title="Afficher le panneau" hidden><svg class="ico"><use href="#i-chev-right"/></svg></button>
 
-  <main class="app-shell">
-    <aside class="sidebar">
-      <div class="sidebar-card">
-        <p class="eyebrow">TON WEEK-END</p>
-        <h1>Paris, à ton rythme.</h1>
-        <p class="muted">Du 11 au 13 décembre 2026</p>
-        <div class="trip-stats">
-          <div><strong>3</strong><span>jours</span></div>
-          <div><strong id="active-stop-count">—</strong><span>arrêts actifs</span></div>
-          <div><strong>1</strong><span>carte</span></div>
-        </div>
+  <!-- Réglages -->
+  <div class="menu" id="menu" role="dialog" aria-label="Réglages" hidden>
+    <div class="menu-group">
+      <p class="menu-label" id="theme-label">Thème</p>
+      <div class="segmented" id="theme-segment" role="radiogroup" aria-labelledby="theme-label">
+        <button type="button" role="radio" data-theme-choice="auto"><svg class="ico"><use href="#i-auto"/></svg>Auto</button>
+        <button type="button" role="radio" data-theme-choice="light"><svg class="ico"><use href="#i-sun"/></svg>Clair</button>
+        <button type="button" role="radio" data-theme-choice="dark"><svg class="ico"><use href="#i-moon"/></svg>Sombre</button>
+      </div>
+    </div>
+    <div class="menu-group">
+      <p class="menu-label" id="mode-label">Déplacement</p>
+      <div class="segmented" id="mode-segment" role="radiogroup" aria-labelledby="mode-label">
+        <button type="button" role="radio" data-mode-choice="walk"><svg class="ico"><use href="#i-walk"/></svg>À pied</button>
+        <button type="button" role="radio" data-mode-choice="bike"><svg class="ico"><use href="#i-bike"/></svg>Vélo</button>
+        <button type="button" role="radio" data-mode-choice="car"><svg class="ico"><use href="#i-car"/></svg>Voiture</button>
+      </div>
+    </div>
+    <label class="switch-row"><span><strong>Suivi de ma position</strong><small id="gps-status">Désactivé</small></span><input type="checkbox" role="switch" id="switch-gps"><i aria-hidden="true"></i></label>
+    <label class="switch-row"><span><strong>Recalcul automatique</strong><small>Si tu t’écartes du trajet</small></span><input type="checkbox" role="switch" id="switch-reroute" checked><i aria-hidden="true"></i></label>
+    <label class="switch-row"><span><strong>Zones de balade</strong><small>Cercles indicatifs sur la carte</small></span><input type="checkbox" role="switch" id="switch-zones" checked><i aria-hidden="true"></i></label>
+    <div class="menu-actions">
+      <button class="menu-item" id="export-day" type="button"><svg class="ico"><use href="#i-download"/></svg>Exporter la journée (.ics)</button>
+    </div>
+    <p class="menu-foot">Carte © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a> · Trajets <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a>. Ton programme et ta position restent sur cet appareil.</p>
+  </div>
+
+  <!-- Activité en cours / suivante (après « Je lance la journée ») -->
+  <section class="now-card" id="now-card" aria-live="polite" aria-label="Activité en cours et suivante" hidden></section>
+
+  <!-- Alerte de sortie de parcours -->
+  <div class="offroute" id="offroute" role="alert" hidden>
+    <svg class="ico"><use href="#i-alert"/></svg>
+    <div><strong>Tu t’es écarté du trajet</strong><span>SPANIEL peut calculer le chemin le plus court depuis ta position.</span></div>
+    <button class="btn btn-warn" id="offroute-recalc" type="button">Recalculer</button>
+  </div>
+
+  <!-- Commandes de la carte -->
+  <div class="fabs" id="fabs">
+    <div class="zoom-group desktop-only" role="group" aria-label="Zoom">
+      <button class="icon-btn" id="zoom-in" type="button" aria-label="Zoom avant"><svg class="ico"><use href="#i-plus"/></svg></button>
+      <button class="icon-btn" id="zoom-out" type="button" aria-label="Zoom arrière"><svg class="ico"><use href="#i-minus"/></svg></button>
+    </div>
+    <button class="icon-btn fab-small" id="fit-button" type="button" aria-label="Voir toute la journée" title="Voir toute la journée"><svg class="ico"><use href="#i-fit"/></svg></button>
+    <button class="icon-btn fab-round" id="locate-button" type="button" aria-label="Ma position" title="Ma position" aria-pressed="false"><svg class="ico"><use href="#i-locate"/></svg></button>
+    <button class="fab-pill" id="recalc-button" type="button" title="Recalculer le chemin le plus court depuis ma position"><svg class="ico"><use href="#i-refresh"/></svg><span id="recalc-label">Recalculer</span></button>
+  </div>
+
+  <!-- Résumé du trajet + mode de déplacement -->
+  <div class="route-dock" id="route-dock">
+    <div class="route-chip" id="route-chip">
+      <div class="mode-icons" role="radiogroup" aria-label="Mode de déplacement">
+        <button type="button" role="radio" data-mode-choice="walk" aria-label="À pied" title="À pied"><svg class="ico"><use href="#i-walk"/></svg></button>
+        <button type="button" role="radio" data-mode-choice="bike" aria-label="À vélo" title="À vélo"><svg class="ico"><use href="#i-bike"/></svg></button>
+        <button type="button" role="radio" data-mode-choice="car" aria-label="En voiture" title="En voiture"><svg class="ico"><use href="#i-car"/></svg></button>
+      </div>
+      <div class="route-text" role="status" aria-live="polite">
+        <strong id="route-main">Calcul du trajet…</strong>
+        <small id="route-sub">Connexion au service d’itinéraire</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panneau (bureau) / feuille basculante (mobile) -->
+  <aside class="panel" id="panel" aria-label="Itinéraire et agenda">
+    <button class="sheet-handle" id="sheet-handle" type="button" aria-label="Agrandir le panneau" aria-expanded="false" data-sheet-drag><span></span></button>
+
+    <div class="panel-head" data-sheet-drag>
+      <div class="day-switch" id="day-switch" role="tablist" aria-label="Choisir le jour"></div>
+      <button class="btn btn-primary run-btn" id="run-button" type="button">
+        <svg class="ico" id="run-icon"><use href="#i-play"/></svg>
+        <span class="run-label"><strong id="run-title">Je lance la journée</strong><small id="run-sub">—</small></span>
+      </button>
+    </div>
+
+    <div class="panel-body">
+      <div class="day-summary">
+        <h1 id="day-title">Ton week-end à Paris</h1>
+        <p id="day-subtitle">—</p>
+        <p class="day-stats" id="day-stats"></p>
       </div>
 
-      <div class="sidebar-card">
-        <p class="eyebrow">NAVIGATION</p>
-        <button class="side-link is-active" data-nav="map" type="button"><span>⌖</span> Carte interactive</button>
-        <button class="side-link" data-nav="calendar" type="button"><span>▤</span> Calendrier du jour</button>
-        <button class="side-link" data-nav="notes" type="button"><span>✦</span> Repères pratiques</button>
+      <div class="tabs" role="tablist" aria-label="Affichage">
+        <button type="button" role="tab" id="tab-itinerary" aria-selected="true" aria-controls="view-itinerary"><svg class="ico"><use href="#i-list"/></svg>Itinéraire</button>
+        <button type="button" role="tab" id="tab-agenda" aria-selected="false" aria-controls="view-agenda" tabindex="-1"><svg class="ico"><use href="#i-calendar"/></svg>Agenda</button>
       </div>
 
-      <div class="sidebar-card route-settings">
-        <p class="eyebrow">MODE DE DÉPLACEMENT</p>
-        <label class="select-label" for="travel-mode">Calculer les trajets</label>
-        <select id="travel-mode">
-          <option value="walk">À pied</option>
-          <option value="bike">À vélo</option>
-          <option value="car">En voiture</option>
-        </select>
-        <button class="primary-button full" id="recalc-button" type="button">↻ Recalculer l’itinéraire</button>
-        <p class="micro-copy">Le recalcul utilise ta position si tu as autorisé le GPS.</p>
-      </div>
-
-      <div class="sidebar-footer">
-        <span class="privacy-dot"></span>
-        <span>Le GPS s’active avec ton accord ; la position sert au calcul du trajet.</span>
-      </div>
-    </aside>
-
-    <section class="main-content">
-      <section class="page-heading">
-        <div>
-          <p class="eyebrow"><span class="eyebrow-mark"></span> ITINÉRAIRE PERSONNEL</p>
-          <h2 id="day-heading">Ton week-end à Paris</h2>
-          <p id="day-subtitle" class="muted">Choisis un jour pour afficher ses arrêts et son parcours.</p>
-        </div>
-        <div class="heading-meta">
-          <span class="live-pill"><i></i> Planning enregistré localement</span>
-        </div>
-      </section>
-
-      <nav class="day-tabs" id="day-tabs" aria-label="Choisir le jour"></nav>
-
-      <section class="next-stop-card" id="next-stop-card" aria-live="polite"></section>
-
-      <div class="mobile-controls">
-        <label for="mobile-mode" class="visually-hidden">Mode de déplacement</label>
-        <select id="mobile-mode">
-          <option value="walk">À pied</option>
-          <option value="bike">À vélo</option>
-          <option value="car">En voiture</option>
-        </select>
-        <button class="primary-button" id="mobile-recalc" type="button">↻ Recalculer</button>
-      </div>
-
-      <div class="workspace-grid">
-        <section class="panel map-panel" id="map-panel" aria-label="Carte interactive">
-          <div class="panel-heading">
-            <div>
-              <p class="eyebrow">CARTE DE SPANIEL</p>
-              <h3>Ton parcours</h3>
-            </div>
-            <div class="map-actions">
-              <button class="small-button" id="fit-button" type="button" title="Recentrer la carte">⛶</button>
-              <button class="small-button" id="layers-button" type="button" title="Afficher ou masquer les zones">◌</button>
-            </div>
+      <div class="panel-scroll" id="panel-scroll">
+        <section id="view-itinerary" role="tabpanel" aria-labelledby="tab-itinerary">
+          <div class="chips" id="filter-chips" role="group" aria-label="Filtrer les étapes">
+            <button type="button" class="chip is-on" data-filter="all" aria-pressed="true">Tout</button>
+            <button type="button" class="chip" data-filter="stop" aria-pressed="false">Arrêts</button>
+            <button type="button" class="chip" data-filter="zone" aria-pressed="false">Zones de balade</button>
           </div>
-          <div id="map" class="map-canvas" role="application" aria-label="Carte des étapes du jour"></div>
-          <div class="map-legend">
-            <span><i class="legend-line"></i> Parcours calculé</span>
-            <span><i class="legend-pin"></i> Arrêt sélectionné</span>
-            <span><i class="legend-zone"></i> Zone de balade</span>
-          </div>
-          <div class="route-info">
-            <div class="route-info-main">
-              <span class="route-label">TRAJET DU JOUR</span>
-              <strong id="route-distance">Calcul en attente</strong>
-              <small id="route-duration">Sélectionne les étapes à afficher.</small>
-            </div>
-            <div class="route-info-side">
-              <span id="route-stop-count">0 arrêt</span>
-              <span id="route-status" role="status" aria-live="polite">Prêt</span>
-            </div>
-          </div>
-          <div class="offroute-banner" id="offroute-banner" hidden>
-            <div><strong>Tu t’es éloigné du parcours.</strong><span>SPANIEL peut recalculer la suite depuis ta position.</span></div>
-            <button type="button" id="offroute-recalc">Recalculer</button>
-          </div>
+          <ol class="stop-list" id="stop-list"></ol>
+          <button class="btn btn-tonal add-stop" id="add-stop" type="button"><svg class="ico"><use href="#i-plus"/></svg>Ajouter un arrêt</button>
+          <section class="tips" aria-labelledby="tips-title">
+            <h2 id="tips-title">À garder en tête</h2>
+            <article><strong>Samedi soir : Noël</strong><p>Samaritaine en premier, puis Louvre, place Vendôme, Opéra et grands magasins Haussmann.</p></article>
+            <article><strong>Horaires des boutiques</strong><p>La Samaritaine ferme à 20 h. Les Galeries Lafayette et le Printemps ferment à 20 h 30 le samedi : garde une marge.</p></article>
+            <article><strong>Dimanche : Tour Eiffel</strong><p>Après le bateau-mouche, rejoins le Trocadéro pour observer le scintillement de 18 h.</p></article>
+            <article><strong>Localisation</strong><p>Le GPS demande ton accord. Il ne sert qu’à calculer ton trajet et reste sur cet appareil.</p></article>
+          </section>
         </section>
 
-        <section class="panel calendar-panel" id="calendar-panel" aria-label="Calendrier de la journée">
-          <div class="panel-heading calendar-heading">
-            <div>
-              <p class="eyebrow">VUE JOURNALIÈRE</p>
-              <h3>Calendrier du jour</h3>
-            </div>
-            <div class="calendar-actions">
-              <span class="date-chip" id="date-chip">VEN · 11 DÉC.</span>
-              <button class="small-button" id="add-stop" type="button" aria-label="Ajouter un arrêt" title="Ajouter un arrêt">＋</button>
-              <button class="small-button" id="export-day" type="button" aria-label="Exporter la journée" title="Exporter la journée au format calendrier">↥</button>
-            </div>
+        <section id="view-agenda" role="tabpanel" aria-labelledby="tab-agenda" hidden>
+          <div class="agenda-bar">
+            <button class="icon-btn small" id="agenda-prev" type="button" aria-label="Jour précédent"><svg class="ico"><use href="#i-chev-left"/></svg></button>
+            <strong id="agenda-title">—</strong>
+            <button class="icon-btn small" id="agenda-next" type="button" aria-label="Jour suivant"><svg class="ico"><use href="#i-chev-right"/></svg></button>
+            <button class="btn btn-tonal small" id="agenda-multi" type="button"><svg class="ico"><use href="#i-calendar"/></svg>3 jours</button>
           </div>
-          <div class="calendar-summary" id="calendar-summary"></div>
-          <div class="timeline" id="timeline" aria-live="polite"></div>
-          <div class="calendar-footer">
-            <span>✓ Coche les arrêts à conserver sur la carte.</span>
-            <span id="calendar-total"></span>
-          </div>
+          <div class="cal" id="agenda-day"></div>
+          <div class="agenda-detail" id="agenda-detail" aria-live="polite"></div>
         </section>
       </div>
-
-      <section class="panel practical-panel" id="notes-panel">
-        <div class="panel-heading">
-          <div><p class="eyebrow">LES BONS REPÈRES</p><h3>À garder en tête</h3></div>
-          <span class="micro-copy">Pour un week-end fluide</span>
-        </div>
-        <div class="practical-grid">
-          <article><span class="practical-icon">✦</span><div><strong>Samedi soir : Noël</strong><p>Samaritaine en premier, puis Louvre, place Vendôme, Opéra et grands magasins Haussmann.</p></div></article>
-          <article><span class="practical-icon">◷</span><div><strong>Horaires des boutiques</strong><p>La Samaritaine ferme à 20 h. Les Galeries Lafayette et le Printemps ferment à 20 h 30 le samedi : garde une marge.</p></div></article>
-          <article><span class="practical-icon">⌖</span><div><strong>Dimanche : Tour Eiffel</strong><p>Après le bateau-mouche, rejoins le Trocadéro pour observer le scintillement de 18 h.</p></div></article>
-          <article><span class="practical-icon">◎</span><div><strong>Localisation</strong><p>Le GPS demande ton accord. Le recalcul ne se lance pas sans action de ta part.</p></div></article>
-        </div>
-      </section>
-
-      <footer class="app-footer">
-        <span>SPANIEL · Un itinéraire clair, même quand le plan change.</span>
-        <span>Carte © OpenStreetMap · Moteur de trajet OSRM</span>
-      </footer>
-    </section>
-  </main>
+    </div>
+  </aside>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<dialog class="stop-dialog" id="stop-dialog" aria-labelledby="stop-dialog-title">
-  <form id="stop-form" class="stop-form">
-    <div class="dialog-top">
-      <div><p class="eyebrow">PERSONNALISER LE PARCOURS</p><h3 id="stop-dialog-title">Ajouter un arrêt</h3></div>
-      <button type="button" class="small-button" id="close-stop-dialog" aria-label="Fermer">×</button>
-    </div>
-    <label class="form-field"><span>Nom de l’étape *</span><input name="title" maxlength="100" required placeholder="Ex. Librairie, musée, restaurant"></label>
-    <div class="form-row">
-      <label class="form-field"><span>Début</span><input name="start" type="time"></label>
-      <label class="form-field"><span>Fin</span><input name="end" type="time"></label>
-    </div>
-    <label class="form-field"><span>Adresse ou lieu</span><input name="place" maxlength="180" placeholder="Adresse, monument ou quartier"></label>
-    <label class="form-field"><span>Note (facultatif)</span><textarea name="note" rows="2" maxlength="240" placeholder="Information utile à garder sous la main"></textarea></label>
-    <p class="form-status" id="stop-form-status" role="status" aria-live="polite"></p>
-    <div class="dialog-actions">
-      <button type="button" class="secondary-button" id="cancel-stop">Annuler</button>
-      <button type="submit" class="primary-button">Enregistrer l’arrêt</button>
-    </div>
-  </form>
-</dialog>
 
+  <!-- Agenda sur trois jours -->
+  <dialog class="sheet-dialog agenda-dialog" id="agenda-dialog" aria-labelledby="agenda-dialog-title">
+    <header class="dialog-top">
+      <div><p class="eyebrow">AGENDA</p><h2 id="agenda-dialog-title">Du 11 au 13 décembre 2026</h2></div>
+      <button type="button" class="icon-btn" id="agenda-close" aria-label="Fermer l’agenda"><svg class="ico"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="agenda-scroll" id="agenda-multi-body"></div>
+  </dialog>
+
+  <!-- Simulation hors jours du programme -->
+  <dialog class="sheet-dialog small-dialog" id="sim-dialog" aria-labelledby="sim-title">
+    <form method="dialog" class="dialog-form" id="sim-form">
+      <div><p class="eyebrow">MODE DÉMONSTRATION</p><h2 id="sim-title">Aujourd’hui n’est pas un jour du programme</h2></div>
+      <p id="sim-text" class="dialog-text">—</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" id="sim-cancel">Annuler</button>
+        <button type="submit" class="btn btn-primary" id="sim-confirm" value="go">Simuler cette journée</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Ajouter / modifier un arrêt -->
+  <dialog class="sheet-dialog" id="stop-dialog" aria-labelledby="stop-dialog-title">
+    <form id="stop-form" class="dialog-form">
+      <div class="dialog-top">
+        <div><p class="eyebrow">PERSONNALISER LE PARCOURS</p><h2 id="stop-dialog-title">Ajouter un arrêt</h2></div>
+        <button type="button" class="icon-btn" id="close-stop-dialog" aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button>
+      </div>
+      <label class="form-field"><span>Nom de l’étape *</span><input name="title" maxlength="100" required placeholder="Ex. Librairie, musée, restaurant" autocomplete="off"></label>
+      <div class="form-row">
+        <label class="form-field"><span>Début</span><input name="start" type="time"></label>
+        <label class="form-field"><span>Fin</span><input name="end" type="time"></label>
+      </div>
+      <label class="form-field"><span>Adresse ou lieu</span><input name="place" maxlength="180" placeholder="Adresse, monument ou quartier" autocomplete="off"></label>
+      <label class="form-field"><span>Description (facultatif)</span><textarea name="note" rows="2" maxlength="240" placeholder="Information utile à garder sous la main"></textarea></label>
+      <p class="form-status" id="stop-form-status" role="status" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" id="cancel-stop">Annuler</button>
+        <button type="submit" class="btn btn-primary" id="stop-submit">Enregistrer l’arrêt</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

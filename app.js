@@ -1,878 +1,1258 @@
-(function () {
-  "use strict";
+import { DAYS } from "./data.js";
+import {
+  parseMinutes, formatClock, formatSpan, formatIn, formatDistance, formatDuration, isoDate, minutesOfDay,
+  hasPosition, haversine, projectOnLine, remainingLine, getDayStatus, layoutDayEvents, agendaRange, planRoute,
+  pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M
+} from "./logic.js";
 
-  const DAYS = [
-    {
-      id: "fri", date: "2026-12-11", short: "VEN", number: "11", name: "Vendredi 11 décembre",
-      subtitle: "Notre-Dame, l’Île de la Cité et le Marais",
-      theme: "Patrimoine & balade", color: "#68d6c3", icon: "⌂",
-      stops: [
-        { id:"fri-hotel-start", start:"09:30", end:"10:00", title:"Départ de l’hôtel", place:"Hôtel Léonard de Vinci · 22 rue des Trois Bornes, 75011", lat:48.8664, lon:2.3727, category:"Départ", note:"Point de départ du week-end.", selected:true },
-        { id:"fri-breakfast", start:"10:00", end:"10:45", title:"Petit-déjeuner", place:"Le Départ Saint-Michel · 1 place Saint-Michel, 75005", lat:48.8539, lon:2.3447, category:"Café", note:"Pause café sur la place Saint-Michel, à deux pas de la Seine.", selected:true },
-        { id:"fri-notredame", start:"10:45", end:"12:15", title:"Visite de Notre-Dame de Paris", place:"Parvis Notre-Dame · Île de la Cité, 75004", lat:48.8530, lon:2.3499, category:"Patrimoine", note:"Prévoir un peu de marge pour l’accès et les contrôles.", selected:true },
-        { id:"fri-lunch", start:"12:15", end:"13:15", title:"Déjeuner dans le quartier", place:"Île de la Cité · zone à choisir sur place", lat:48.8550, lon:2.3458, category:"Zone de pause", kind:"zone", radius:220, note:"Le restaurant n’est pas encore fixé : point cartographique indicatif.", selected:true },
-        { id:"fri-rivoli", start:"13:15", end:"14:30", title:"Découverte du 59 Rivoli", place:"59 rue de Rivoli, 75001", lat:48.8602, lon:2.3477, category:"Culture", note:"Galerie d’art et ateliers d’artistes. Ouverture annoncée du mardi au dimanche, 13 h–20 h.", selected:true },
-        { id:"fri-photobooth", start:"15:00", end:"15:15", title:"Photomaton vintage", place:"14 rue Portefoin, 75003", lat:48.8625, lon:2.3611, category:"Souvenir", note:"Cabine indiquée dans le programme initial ; vérifier sa présence sur place.", selected:true },
-        { id:"fri-marais", start:"15:15", end:"16:45", title:"Balade dans le Marais", place:"Rue des Francs-Bourgeois · Place des Vosges", lat:48.8581, lon:2.3617, category:"Zone de balade", kind:"zone", radius:430, note:"Flâner dans les boutiques, rejoindre la place des Vosges et profiter des ruelles du quartier.", selected:true },
-        { id:"fri-hotel-return", start:"16:45", end:"17:15", title:"Retour à l’hôtel", place:"Hôtel Léonard de Vinci · 22 rue des Trois Bornes", lat:48.8664, lon:2.3727, category:"Trajet", note:"Prévoir le temps de revenir depuis le Marais.", selected:true },
-        { id:"fri-hotel-rest", start:"17:15", end:"19:15", title:"Repos à l’hôtel", place:"Hôtel Léonard de Vinci · 22 rue des Trois Bornes", lat:48.8664, lon:2.3727, category:"Pause", note:"Garder ce temps de récupération avant le spectacle.", selected:true },
-        { id:"fri-dinner", start:"19:30", end:"20:30", title:"Dîner avant le théâtre", place:"Quartier du Théâtre des Mathurins · 8e arrondissement", lat:48.8743, lon:2.3252, category:"Dîner", kind:"zone", radius:180, breakBefore:true, note:"Restaurant à choisir autour de la rue des Mathurins. Prévoir le trajet depuis l’hôtel.", selected:true },
-        { id:"fri-theatre-arrival", start:"20:30", end:"21:00", title:"Arrivée au théâtre", place:"Théâtre des Mathurins · 36 rue des Mathurins, 75008", lat:48.8742, lon:2.3253, category:"Spectacle", note:"Garder une marge avant le début de la représentation.", selected:true },
-        { id:"fri-theatre", start:"21:00", end:"", title:"Spectacle", place:"Théâtre des Mathurins, Paris 8e", lat:48.8742, lon:2.3253, category:"Spectacle", note:"Horaire de fin indicatif : se référer au billet.", selected:true }
-      ]
-    },
-    {
-      id: "sat", date: "2026-12-12", short: "SAM", number: "12", name: "Samedi 12 décembre",
-      subtitle: "Opéra, Champs-Élysées et parcours de Noël dès 18 h",
-      theme: "Paris & illuminations", color: "#f29a7a", icon: "✧",
-      stops: [
-        { id:"sat-hotel", start:"09:30", end:"10:00", title:"Départ de l’hôtel", place:"Hôtel Léonard de Vinci · 22 rue des Trois Bornes, 75011", lat:48.8664, lon:2.3727, category:"Départ", note:"Départ vers le quartier Opéra.", selected:true },
-        { id:"sat-grolet", start:"10:00", end:"10:45", title:"Petit-déjeuner chez Cédric Grolet", place:"35 avenue de l’Opéra, 75002", lat:48.8687, lon:2.3327, category:"Gourmandise", note:"Le salon de thé est au 1er étage, ouvert le samedi de 9 h à 16 h, mais demande une réservation préalable en ligne. À confirmer avant le départ.", selected:true },
-        { id:"sat-starbucks", start:"10:45", end:"11:30", title:"Pause café", place:"Starbucks · secteur Opéra", lat:48.8700, lon:2.3317, category:"Café", kind:"zone", radius:100, note:"Adresse précise à confirmer selon le café choisi autour de l’Opéra.", selected:true },
-        { id:"sat-opera-walk", start:"11:30", end:"12:15", title:"Balade dans le quartier Opéra", place:"Opéra Garnier · place de l’Opéra, 75009", lat:48.8718, lon:2.3316, category:"Zone de balade", kind:"zone", radius:220, note:"Profiter des façades et des rues autour de l’Opéra.", selected:true },
-        { id:"sat-lunch", start:"12:15", end:"13:15", title:"Déjeuner", place:"Quartier Opéra · adresse à choisir", lat:48.8702, lon:2.3331, category:"Déjeuner", kind:"zone", radius:180, note:"Point central indicatif, le restaurant n’est pas précisé.", selected:true },
-        { id:"sat-madeleine", start:"13:15", end:"14:00", title:"Découverte de la place de la Madeleine", place:"Place de la Madeleine, 75008", lat:48.8704, lon:2.3249, category:"Patrimoine", note:"Passage par l’église et les rues gourmandes du quartier.", selected:true },
-        { id:"sat-champs", start:"14:00", end:"16:50", title:"Balade, boutiques et marché de Noël", place:"Avenue des Champs-Élysées, 75008", lat:48.8702, lon:2.3064, category:"Zone de balade", kind:"zone", radius:720, note:"Le marché de Noël des Champs-Élysées est annoncé du 22 novembre 2026 au 4 janvier 2027 sur l’avenue. Le village des Tuileries est aussi ouvert à proximité de la Concorde.", selected:true },
-        { id:"sat-drink", start:"17:00", end:"18:00", title:"Verre avec les amis", place:"Rue de Ponthieu / Franklin Roosevelt, 75008", lat:48.8721, lon:2.3073, category:"Pause", kind:"zone", radius:230, note:"Secteur pratique pour rejoindre ensuite le centre en métro.", selected:true },
-        { id:"sat-transfer", start:"18:00", end:"18:30", title:"Transfert en métro vers le centre", place:"Depuis la rue de Ponthieu · arrivée secteur Pont-Neuf", lat:null, lon:null, category:"Métro", breakBefore:true, note:"Le parcours piéton de Noël commence à la Samaritaine. Le trajet en métro n’est pas tracé sur la carte.", selected:false },
-        { id:"sat-samaritaine", start:"18:30", end:"19:00", title:"Illuminations de la Samaritaine", place:"9 rue de la Monnaie, 75001", lat:48.8578, lon:2.3420, category:"Noël", breakBefore:true, note:"Première étape du parcours du soir. Vitrines et façade ; fermeture annoncée à 20 h le samedi.", selected:true },
-        { id:"sat-louvre", start:"19:00", end:"19:10", title:"Passage par le Louvre", place:"Cour Napoléon · rue de Rivoli, 75001", lat:48.8606, lon:2.3376, category:"Patrimoine", note:"Passage extérieur et photos en direction de la place Vendôme.", selected:true },
-        { id:"sat-vendome", start:"19:10", end:"19:25", title:"Place Vendôme illuminée", place:"Place Vendôme, 75001", lat:48.8674, lon:2.3294, category:"Noël", note:"Pause photo autour de la place décorée.", selected:true },
-        { id:"sat-rue-paix", start:"19:25", end:"19:35", title:"Rue de la Paix", place:"Rue de la Paix, 75002", lat:48.8692, lon:2.3311, category:"Noël", note:"Liaison piétonne vers l’Opéra et les grands magasins.", selected:true },
-        { id:"sat-opera-evening", start:"19:35", end:"19:45", title:"Façade de l’Opéra Garnier", place:"Place de l’Opéra, 75009", lat:48.8718, lon:2.3316, category:"Noël", note:"Arrêt photo avant de rejoindre le boulevard Haussmann.", selected:true },
-        { id:"sat-galeries", start:"19:45", end:"20:05", title:"Galeries Lafayette Haussmann", place:"40 boulevard Haussmann, 75009", lat:48.8739, lon:2.3328, category:"Vitrines & illuminations", note:"Coupole, grand sapin et vitrines. Fermeture annoncée à 20 h 30 le samedi : visite intérieure courte.", selected:true },
-        { id:"sat-printemps", start:"20:05", end:"20:30", title:"Printemps Haussmann", place:"64 boulevard Haussmann, 75009", lat:48.8737, lon:2.3277, category:"Vitrines & illuminations", note:"Dernier arrêt devant les vitrines et la façade. Les horaires peuvent différer selon les espaces.", selected:true },
-        { id:"sat-dinner", start:"20:45", end:"22:00", title:"Dîner libre", place:"Quartier Haussmann / Opéra · selon l’envie", lat:48.8717, lon:2.3295, category:"Dîner", kind:"zone", radius:260, note:"Créneau souple après les illuminations.", selected:false }
-      ]
-    },
-    {
-      id: "sun", date: "2026-12-13", short: "DIM", number: "13", name: "Dimanche 13 décembre",
-      subtitle: "Brunch, bateau-mouche et scintillement de la Tour Eiffel",
-      theme: "Seine & dernière journée", color: "#bca4f2", icon: "⌁",
-      stops: [
-        { id:"sun-hotel", start:"10:30", end:"11:00", title:"Départ de l’hôtel", place:"Hôtel Léonard de Vinci · 22 rue des Trois Bornes, 75011", lat:48.8664, lon:2.3727, category:"Départ", note:"Départ pour le brunch dans le 8e.", selected:true },
-        { id:"sun-brunch", start:"11:00", end:"12:30", title:"Brunch chez Moka Ponthieu", place:"44 rue de Ponthieu, 75008", lat:48.8721, lon:2.3072, category:"Brunch", note:"Adresse de la succursale de la rue de Ponthieu. Prévoir une éventuelle attente.", selected:true },
-        { id:"sun-ponthieu", start:"12:30", end:"14:15", title:"Temps libre, boutiques et balade", place:"Quartier Ponthieu / Champs-Élysées", lat:48.8711, lon:2.3052, category:"Zone de balade", kind:"zone", radius:500, note:"Créneau libre à adapter selon les boutiques et l’envie du moment.", selected:true },
-        { id:"sun-port", start:"14:15", end:"15:15", title:"Trajet vers l’embarcadère", place:"Port de la Conférence · pont de l’Alma, 75008", lat:48.8633, lon:2.3018, category:"Embarcadère", note:"Arriver en avance pour retrouver le bon bateau et l’accès à l’embarcadère.", selected:true },
-        { id:"sun-cruise", start:"15:30", end:"16:30", title:"Croisière en bateau-mouche", place:"Départ et retour au Port de la Conférence", lat:48.8633, lon:2.3018, category:"Croisière", note:"Durée d’environ une heure selon la rotation réservée. Le tracé sur la Seine n’est pas simulé sur la carte.", selected:true },
-        { id:"sun-trocadero", start:"16:30", end:"17:55", title:"Promenade vers le Trocadéro", place:"Jardins du Trocadéro · 75016", lat:48.8628, lon:2.2875, category:"Zone de balade", kind:"zone", radius:330, breakBefore:true, note:"Après la croisière, rejoindre l’esplanade, profiter du panorama et se placer avant le scintillement.", selected:true },
-        { id:"sun-sparkle", start:"18:00", end:"18:05", title:"Scintillement de la Tour Eiffel", place:"Esplanade du Trocadéro · vue sur la Tour Eiffel", lat:48.8628, lon:2.2875, category:"Moment photo", note:"La Tour Eiffel scintille cinq minutes au début de chaque heure après la tombée de la nuit.", selected:true },
-        { id:"sun-dinner", start:"18:15", end:"19:15", title:"Dîner dans le quartier", place:"Trocadéro / Passy · adresse à choisir", lat:48.8631, lon:2.2869, category:"Dîner", kind:"zone", radius:260, note:"Choisir un restaurant dans le secteur pour éviter un détour avant le retour à l’hôtel.", selected:true },
-        { id:"sun-hotel-bags", start:"19:15", end:"20:15", title:"Retour à l’hôtel & récupération des affaires", place:"Hôtel Léonard de Vinci · 22 rue des Trois Bornes", lat:48.8664, lon:2.3727, category:"Bagages", breakBefore:true, note:"Retour en métro ou taxi ; garder une marge pour le trajet et la récupération des bagages.", selected:true },
-        { id:"sun-station", start:"20:45", end:"22:00", title:"Départ vers la gare puis départ de Paris", place:"Gare à compléter selon le billet", lat:null, lon:null, category:"Départ", note:"La gare n’est pas précisée dans le programme : compléter l’adresse avant le trajet.", selected:false }
-      ]
-    }
-  ];
+/* =========================================================================
+   SPANIEL — interface : carte plein écran, itinéraire, agenda, « Je lance la journée »,
+   position en direct et recalcul du chemin le plus court.
+   Les décisions (activité en cours, plan de trajet, sortie de parcours…) vivent dans logic.js.
+   ========================================================================= */
 
-  const $ = (selector, root) => (root || document).querySelector(selector);
-  const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
-  const state = {
-    dayIndex: 0, mode: "walk", theme: "auto", location: null, watchId: null, gpsRequestPending:false,
-    offRoute: false, offCount: 0, zonesVisible: true, recalculating: false, calcToken: 0,
-    routeCoords: [], routeSegments: [], map: null, tiles: null, layers: null,
-    markers: null, zones: null, routeLayer: null, userLayer: null, userMarker: null,
-    lastLocationCenter: false
-  };
+const $ = (selector, root) => (root || document).querySelector(selector);
+const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
 
-  let editingPersonalStopId = null;
+const STORAGE_KEY = "spaniel-state-v1";
+const ROUTERS = {
+  walk: "https://routing.openstreetmap.de/routed-foot/route/v1/driving/",
+  bike: "https://routing.openstreetmap.de/routed-bike/route/v1/driving/",
+  car: "https://routing.openstreetmap.de/routed-car/route/v1/driving/"
+};
+const MODE_LABEL = { walk: "à pied", bike: "à vélo", car: "en voiture" };
+const TILES = {
+  light: { url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", sub: "abcd" },
+  dark: { url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", sub: "abcd" }
+};
+const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+const REROUTE_MIN_GAP_MS = 15000;
+const TICK_MS = 15000;
+const SIM_SPEEDS = [1, 60];
 
-  const PALETTE = ["#68d6c3", "#f29a7a", "#bca4f2"];
-  const ROUTERS = {
-    walk: "https://routing.openstreetmap.de/routed-foot/route/v1/driving/",
-    bike: "https://routing.openstreetmap.de/routed-bike/route/v1/driving/",
-    car: "https://routing.openstreetmap.de/routed-car/route/v1/driving/"
-  };
+const state = {
+  dayIndex: 0, mode: "walk", themePref: "auto", theme: "light",
+  zonesVisible: true, autoReroute: true,
+  view: "itinerary", filter: "all", selectedId: null, sheet: "peek", panelCollapsed: false,
+  nowCompact: false,
+  run: { active: false, dayIndex: 0, sim: null },
+  gps: { watchId: null, pending: false, position: null, follow: false, startedByRun: false, pendingManual: false },
+  route: { token: 0, busy: false, plan: null, leg: null, segments: [], approx: false, error: false },
+  offCount: 0, lastRerouteAt: 0, signature: null,
+  map: null, tiles: null, tileTheme: null, layers: {}, userMarker: null, userAccuracy: null
+};
+const routeCache = new Map();
+let editingStopId = null;
+const SHEET = { peek: 160, half: 420, full: 700 };
 
-  function escapeHtml(value) {
-    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
-      return ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[ch];
-    });
-  }
-  function parseMinutes(value) {
-    if (!value) return null;
-    const p = value.split(":").map(Number);
-    return p.length === 2 ? p[0] * 60 + p[1] : null;
-  }
-  function day() { return DAYS[state.dayIndex]; }
-  function todayISO() {
-    const d = new Date();
-    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
-  }
-  function routeOriginForSelectedDay() { return day().date === todayISO() ? state.location : null; }
-  function currentThemeIsDark() {
-    return state.theme === "dark" || (state.theme === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  }
-  function saveState() {
-    try {
-      const payload = {
-        theme: state.theme, mode: state.mode, dayIndex: state.dayIndex,
-        stops: DAYS.map(d => d.stops.map(s => ({ id:s.id, selected:s.selected, done:!!s.done }))),
-        customStops: DAYS.map(d => d.stops.filter(s => s.custom).map(s => ({ ...s })))
-      };
-      localStorage.setItem("spaniel-state-v1", JSON.stringify(payload));
-    } catch (e) { /* stockage local optionnel */ }
-  }
-  function restoreState() {
-    try {
-      const saved = JSON.parse(localStorage.getItem("spaniel-state-v1") || "null");
-      if (!saved) return;
-      if (["auto","dark","light"].includes(saved.theme)) state.theme = saved.theme;
-      if (["walk","bike","car"].includes(saved.mode)) state.mode = saved.mode;
-      if (Number.isInteger(saved.dayIndex) && saved.dayIndex >= 0 && saved.dayIndex < DAYS.length) state.dayIndex = saved.dayIndex;
-      if (Array.isArray(saved.stops)) {
-        DAYS.forEach((d, di) => {
-          const savedDay = saved.stops[di] || [];
-          d.stops.forEach(s => {
-            const found = savedDay.find(x => x && x.id === s.id);
-            if (found) {
-              if (typeof found.selected === "boolean") s.selected = found.selected;
-              if (typeof found.done === "boolean") s.done = found.done;
-            }
-          });
-        });
-      }
-      if (Array.isArray(saved.customStops)) {
-        DAYS.forEach((d, di) => {
-          const custom = Array.isArray(saved.customStops[di]) ? saved.customStops[di] : [];
-          custom.forEach(s => {
-            if (!s || typeof s.id !== "string" || d.stops.some(existing => existing.id === s.id)) return;
-            const hasCoordinates = s.lat !== null && s.lat !== undefined && s.lon !== null && s.lon !== undefined;
-            const lat = hasCoordinates ? Number(s.lat) : NaN, lon = hasCoordinates ? Number(s.lon) : NaN;
-            d.stops.push({
-              id:s.id, title:String(s.title || "Étape personnelle").slice(0,100),
-              place:String(s.place || "").slice(0,180), note:String(s.note || "").slice(0,240),
-              start:/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start || "") ? s.start : "",
-              end:/^([01]\d|2[0-3]):[0-5]\d$/.test(s.end || "") ? s.end : "",
-              category:"Ajout personnel", custom:true,
-              lat:Number.isFinite(lat) && Math.abs(lat)<=90 ? lat : null,
-              lon:Number.isFinite(lon) && Math.abs(lon)<=180 ? lon : null,
-              selected:!!s.selected, done:!!s.done
-            });
-          });
-          d.stops.sort((a,b) => (parseMinutes(a.start) ?? 9999) - (parseMinutes(b.start) ?? 9999));
-        });
-      }
-    } catch (e) { /* état illisible : valeurs initiales */ }
-  }
+/* ------------------------------------------------------------------ utilitaires */
 
-  function showToast(message) {
-    const toast = $("#toast");
-    if (!toast) return;
-    toast.textContent = message;
-    toast.classList.add("is-visible");
-    window.clearTimeout(showToast.timer);
-    showToast.timer = window.setTimeout(() => toast.classList.remove("is-visible"), 2800);
-  }
+function esc(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+}
+const ico = (name, extra) => '<svg class="ico' + (extra ? " " + extra : "") + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+const isDesktop = () => window.matchMedia("(min-width: 900px)").matches;
+const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const dayColor = index => cssVar("--day-" + (index % 3)) || "#1a73e8";
+const day = () => DAYS[state.dayIndex];
+const hasGeo = stop => hasPosition(stop);
 
-  function applyTheme() {
-    const dark = currentThemeIsDark();
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    const button = $("#theme-button");
-    if (button) {
-      button.innerHTML = (state.theme === "auto" ? "◐" : state.theme === "dark" ? "☾" : "☼") + " <span>" + (state.theme === "auto" ? "Auto" : state.theme === "dark" ? "Sombre" : "Clair") + "</span>";
-      button.title = state.theme === "auto" ? "Thème automatique (selon ton appareil)" : state.theme === "dark" ? "Thème sombre" : "Thème clair";
-      button.setAttribute("aria-label", button.title);
-    }
-    const meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", dark ? "#0b1017" : "#eef2f4");
-    if (state.map) {
-      const url = dark
-        ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-      const attr = dark ? "&copy; OpenStreetMap &copy; CARTO" : "&copy; OpenStreetMap contributors";
-      if (state.tiles) state.map.removeLayer(state.tiles);
-      state.tiles = L.tileLayer(url, { maxZoom:19, subdomains: dark ? "abcd" : "abc", attribution:attr, crossOrigin:true });
-      state.tiles.addTo(state.map);
-    }
-  }
+/** Horloge de l’application : l’heure réelle, ou l’heure simulée en mode démonstration. */
+function now() {
+  const sim = state.run.sim;
+  return sim ? new Date(sim.base + (Date.now() - sim.realStart) * sim.speed) : new Date();
+}
+const nowMin = () => minutesOfDay(now());
+const isLiveDay = d => d.date === isoDate(now());
+/** Position utilisée pour les trajets (ignorée en simulation : elle n’a aucun rapport avec l’heure simulée). */
+const effectivePosition = () => (state.run.sim ? null : state.gps.position);
 
-  function renderTabs() {
-    const host = $("#day-tabs");
-    host.innerHTML = DAYS.map((d, index) => {
-      const isOn = index === state.dayIndex;
-      const symbol = index === 0 ? "⌂" : index === 1 ? "✧" : "⌁";
-      return '<button class="day-tab' + (isOn ? ' is-active' : '') + '" data-day="' + index + '" type="button" aria-pressed="' + isOn + '">' +
-        '<span class="day-symbol">' + symbol + '</span><span class="day-tab-copy"><strong>' + d.short + ' ' + d.number + ' DÉC.</strong><small>' + escapeHtml(d.theme) + '</small></span></button>';
-    }).join("");
-  }
+function showToast(message) {
+  const toast = $("#toast");
+  toast.textContent = message;
+  toast.classList.add("is-visible");
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove("is-visible"), 3200);
+}
 
-  function renderHeading() {
-    const d = day();
-    $("#day-heading").textContent = d.name;
-    $("#day-subtitle").textContent = d.subtitle;
-    $("#date-chip").textContent = d.short + " · " + d.number + " DÉC.";
-    $("#active-stop-count").textContent = d.stops.filter(s => s.selected && !s.done).length;
-  }
+/* -------------------------------------------------------------------- stockage */
 
-  function renderTimeline() {
-    const d = day();
-    const active = d.stops.filter(s => s.selected && !s.done).length;
-    const zones = d.stops.filter(s => s.kind === "zone" && s.selected && !s.done).length;
-    const total = d.stops.length;
-    const durations = d.stops.reduce((sum, s) => {
-      const a = parseMinutes(s.start), b = parseMinutes(s.end);
-      return sum + (a != null && b != null ? Math.max(0, b - a) : 0);
-    }, 0);
-    $("#calendar-summary").innerHTML = "<span>" + active + " arrêts sélectionnés · " + zones + " zones de balade</span><span>" + formatDuration(durations * 60) + " au programme</span>";
-    $("#calendar-total").textContent = total + " étapes";
-    $("#timeline").innerHTML = d.stops.map(s => {
-      const colour = s.color || d.color;
-      const selected = !!s.selected;
-      const done = !!s.done;
-      const hasGeo = Number.isFinite(s.lat) && Number.isFinite(s.lon);
-      const time = s.start ? '<strong>' + escapeHtml(s.start) + '</strong><small>' + escapeHtml(s.end || "") + '</small>' : '<strong>—</strong>';
-      const kind = s.category || "Étape";
-      return '<article class="event-block" id="event-' + escapeHtml(s.id) + '" style="--event-color:' + colour + '">' +
-        '<div class="event-time">' + time + '<i aria-hidden="true"></i></div>' +
-        '<div class="event-card' + (!selected ? ' is-excluded' : '') + (done ? ' is-done' : '') + '" data-focus="' + escapeHtml(s.id) + '">' +
-          '<div class="event-copy"><span class="event-kind">' + escapeHtml(kind) + (s.kind === "zone" ? " · point indicatif" : "") + '</span>' +
-            '<strong class="event-title">' + escapeHtml(s.title) + '</strong>' +
-            '<span class="event-place">' + escapeHtml(s.place || "Lieu à préciser") + '</span>' +
-            (s.note ? '<p class="event-note">' + escapeHtml(s.note) + '</p>' : "") +
-            (s.breakBefore ? '<span class="event-tag">↗ Transfert séparé du parcours piéton</span>' : '') +
-            (!hasGeo ? '<span class="event-tag">Position non définie · hors tracé</span>' : '') +
-          '</div>' +
-          '<div class="event-toggles">' +
-            '<label class="route-toggle" title="Inclure cet arrêt dans le trajet"><input type="checkbox" data-select="' + escapeHtml(s.id) + '" ' + (selected ? "checked" : "") + (hasGeo ? "" : " disabled") + ' aria-label="Inclure ' + escapeHtml(s.title) + ' dans le trajet"><span></span></label>' +
-            '<button class="done-toggle' + (done ? ' is-done' : '') + '" type="button" data-done="' + escapeHtml(s.id) + '" title="' + (done ? "Marquer comme non visité" : "Marquer comme visité") + '" aria-label="' + (done ? "Marquer comme non visité" : "Marquer comme visité") + '">' + (done ? "✓" : "○") + '</button>' +
-            (s.custom ? '<button class="edit-stop" type="button" data-edit-stop="' + escapeHtml(s.id) + '" aria-label="Modifier ' + escapeHtml(s.title) + '" title="Modifier cet arrêt">✎</button><button class="remove-stop" type="button" data-delete="' + escapeHtml(s.id) + '" aria-label="Supprimer ' + escapeHtml(s.title) + '" title="Supprimer cet arrêt">×</button>' : '') +
-          '</div>' +
-        '</div></article>';
-    }).join("");
-  }
-
-  function renderNextStop() {
-    const host = $("#next-stop-card");
-    if (!host) return;
-    const d = day(), now = new Date(), isToday = d.date === todayISO();
-    const nowMin = now.getHours()*60 + now.getMinutes();
-    const active = d.stops.filter(s => s.selected && !s.done && s.start);
-    let current = null, next = null;
-    active.forEach(s => {
-      const start = parseMinutes(s.start), end = parseMinutes(s.end) ?? (start == null ? null : start + 30);
-      if (isToday && start != null && end != null && start <= nowMin && nowMin < end) current = s;
-      else if (!next && (!isToday || start == null || start > nowMin)) next = s;
-    });
-    const target = current || next;
-    if (!target) {
-      host.innerHTML = '<div class="next-stop-empty"><span class="next-stop-icon">✓</span><div><strong>' +
-        (active.length ? "Plus d’étape à venir aujourd’hui" : "Aucune étape sélectionnée") +
-        '</strong><small>Tu peux modifier le programme ou ajouter un arrêt.</small></div></div>';
-      host.classList.remove("is-current");
-      return;
-    }
-    const label = current ? "EN COURS" : "PROCHAINE ÉTAPE";
-    host.classList.toggle("is-current", !!current);
-    host.innerHTML = '<div class="next-stop-icon">' + (current ? "●" : "↗") + '</div><div class="next-stop-copy"><span class="eyebrow">' + label +
-      '</span><strong>' + escapeHtml(target.title) + '</strong><small>' + escapeHtml(target.start || "") +
-      (target.end ? " – " + escapeHtml(target.end) : "") + (target.place ? " · " + escapeHtml(target.place) : "") +
-      '</small></div><button type="button" class="small-button" data-next-focus="' + escapeHtml(target.id) + '" aria-label="Afficher cette étape sur la carte">Voir</button>';
-  }
-
-  const personalGeoCache = new Map();
-  let lastPersonalGeocodeAt = 0;
-  function openPersonalStopDialog(id) {
-    const form = $("#stop-form");
-    form.reset();
-    $("#stop-form-status").textContent = "";
-    editingPersonalStopId = id || null;
-    const existing = editingPersonalStopId ? day().stops.find(s => s.id === editingPersonalStopId && s.custom) : null;
-    if (existing) {
-      form.elements.title.value = existing.title || "";
-      form.elements.start.value = existing.start || "";
-      form.elements.end.value = existing.end || "";
-      form.elements.place.value = existing.place || "";
-      form.elements.note.value = existing.note || "";
-      $("#stop-dialog-title").textContent = "Modifier un arrêt";
-      form.querySelector('button[type="submit"]').textContent = "Enregistrer les modifications";
-    } else {
-      $("#stop-dialog-title").textContent = "Ajouter un arrêt";
-      form.querySelector('button[type="submit"]').textContent = "Enregistrer l’arrêt";
-    }
-    $("#stop-dialog").showModal();
-  }
-
-  function geocodePersonalStop(query) {
-    const key = String(query || "").trim().toLocaleLowerCase("fr");
-    if (personalGeoCache.has(key)) return Promise.resolve(personalGeoCache.get(key));
-    const pause = Math.max(0,1100 - (Date.now() - lastPersonalGeocodeAt));
-    return new Promise(resolve => window.setTimeout(resolve,pause)).then(() => {
-      lastPersonalGeocodeAt = Date.now();
-      const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=fr&q=" + encodeURIComponent(query);
-      const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(9000) : undefined;
-      return fetch(url, { headers:{ "Accept-Language":"fr" }, signal });
-    }).then(response => {
-      if (!response.ok) throw new Error("Géolocalisation indisponible");
-      return response.json();
-    }).then(rows => {
-      let result = null;
-      if (Array.isArray(rows) && rows.length) {
-        const lat = Number(rows[0].lat), lon = Number(rows[0].lon);
-        if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180) {
-          result = { lat, lon, label: rows[0].display_name || query };
-        }
-      }
-      personalGeoCache.set(key,result);
-      return result;
-    });
-  }
-
-  async function submitPersonalStop(event) {
-    event.preventDefault();
-    const form = $("#stop-form"), status = $("#stop-form-status"), data = new FormData(form);
-    const submitButton = form.querySelector('button[type="submit"]');
-    const title = String(data.get("title") || "").trim();
-    const place = String(data.get("place") || "").trim();
-    const note = String(data.get("note") || "").trim();
-    const start = String(data.get("start") || "").trim();
-    const end = String(data.get("end") || "").trim();
-    if (!title) { status.textContent = "Indique le nom de l’étape."; form.elements.title.focus(); return; }
-    if ((start && parseMinutes(start) == null) || (end && parseMinutes(end) == null)) { status.textContent = "Vérifie les horaires."; return; }
-    if (end && !start) { status.textContent = "Indique l’heure de début avant l’heure de fin."; return; }
-    if (start && end && parseMinutes(end) <= parseMinutes(start)) { status.textContent = "L’heure de fin doit être après l’heure de début."; return; }
-    const existing = editingPersonalStopId ? day().stops.find(s => s.id === editingPersonalStopId && s.custom) : null;
-    if (editingPersonalStopId && !existing) { status.textContent = "Cet arrêt n’existe plus dans le programme."; return; }
-    submitButton.disabled = true;
-    let geo = existing && place === existing.place && Number.isFinite(existing.lat) && Number.isFinite(existing.lon) ? {lat:existing.lat,lon:existing.lon} : null;
-    if (place && !geo) {
-      status.textContent = "Recherche de l’adresse…";
-      try { geo = await geocodePersonalStop(place); }
-      catch (error) { status.textContent = "Adresse non localisée. L’arrêt restera au calendrier sans point GPS."; }
-    }
-    const id = existing ? existing.id : "custom-" + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2,8));
-    const updated = {
-      id, title, place, note:note || (geo ? "Étape ajoutée au programme." : "Adresse à localiser pour l’ajouter au tracé."),
-      start, end, category:"Ajout personnel", custom:true,
-      lat:geo ? geo.lat : null, lon:geo ? geo.lon : null,
-      selected:!!geo, done:existing ? !!existing.done : false
-    };
-    if (existing) Object.assign(existing,updated);
-    else day().stops.push(updated);
-    day().stops.sort((a,b) => (parseMinutes(a.start) ?? 9999) - (parseMinutes(b.start) ?? 9999));
-    saveState();
-    $("#stop-dialog").close();
-    form.reset();
-    status.textContent = "";
-    editingPersonalStopId = null;
-    submitButton.disabled = false;
-    renderHeading(); renderTimeline(); renderNextStop(); renderMap();
-    calculateRoute(routeOriginForSelectedDay());
-    if (geo) showToast(existing ? "Arrêt modifié et localisé." : "Arrêt ajouté et localisé.");
-    else showToast(existing ? "Arrêt modifié au calendrier ; adresse non localisée." : "Arrêt ajouté au calendrier ; son adresse reste à localiser.");
-  }
-
-  function removePersonalStop(id) {
-    const d = day(), stop = d.stops.find(s => s.id === id);
-    if (!stop || !stop.custom) return;
-    if (!window.confirm("Supprimer l’arrêt « " + stop.title + " » ?")) return;
-    d.stops = d.stops.filter(s => s.id !== id);
-    saveState();
-    renderHeading(); renderTimeline(); renderNextStop(); renderMap();
-    calculateRoute(routeOriginForSelectedDay());
-    showToast("Arrêt supprimé.");
-  }
-
-  function exportDayCalendar() {
-    const d = day(), entries = d.stops.filter(s => s.start);
-    if (!entries.length) { showToast("Aucune étape avec horaire à exporter."); return; }
-    const pad = n => String(n).padStart(2,"0");
-    const escapeICS = value => String(value || "").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");
-    const stamp = new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
-    const events = entries.map(s => {
-      const start = d.date.replace(/-/g,"") + "T" + s.start.replace(":","") + "00";
-      let end = s.end;
-      if (!end) { const mins = (parseMinutes(s.start) || 0) + 30; end = pad(Math.floor(mins/60)%24) + ":" + pad(mins%60); }
-      const finish = d.date.replace(/-/g,"") + "T" + end.replace(":","") + "00";
-      const uid = escapeICS(s.id) + "@spaniel";
-      return "BEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTAMP:" + stamp + "\r\nDTSTART:" + start + "\r\nDTEND:" + finish +
-        "\r\nSUMMARY:" + escapeICS(s.title) + "\r\nLOCATION:" + escapeICS(s.place) + "\r\nDESCRIPTION:" + escapeICS(s.note) + "\r\nEND:VEVENT";
-    }).join("\r\n");
-    const blob = new Blob(["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SPANIEL//Paris itinerary//FR\r\nCALSCALE:GREGORIAN\r\n" + events + "\r\nEND:VCALENDAR"], {type:"text/calendar;charset=utf-8"});
-    const url = URL.createObjectURL(blob), link = document.createElement("a");
-    link.href = url; link.download = "spaniel-" + d.date + ".ics"; document.body.appendChild(link); link.click(); link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url),1000);
-    showToast("Calendrier exporté au format .ics.");
-  }
-
-  function formatDistance(m) {
-    if (!Number.isFinite(m)) return "—";
-    if (m < 1000) return Math.round(m / 10) * 10 + " m";
-    return (m / 1000).toFixed(1).replace(".", ",") + " km";
-  }
-  function formatDuration(seconds) {
-    const mins = Math.max(0, Math.round(seconds / 60));
-    if (mins < 60) return mins + " min";
-    const hrs = Math.floor(mins / 60), rem = mins % 60;
-    return hrs + " h" + (rem ? " " + rem + " min" : "");
-  }
-  function haversine(a, b) {
-    const rad = n => n * Math.PI / 180;
-    const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
-    const h = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon/2) * Math.sin(dLon/2);
-    return 6371008.8 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1-h));
-  }
-  function distancePointSegment(p, a, b) {
-    const rad = n => n * Math.PI / 180, k = Math.cos(rad(p.lat));
-    const x = q => rad(q.lon) * k * 6371008.8, y = q => rad(q.lat) * 6371008.8;
-    const px=x(p), py=y(p), ax=x(a), ay=y(a), bx=x(b), by=y(b);
-    const dx=bx-ax, dy=by-ay, l=dx*dx+dy*dy;
-    const t=l?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/l)):0;
-    return Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
-  }
-  function distanceToLine(point, coords) {
-    if (!coords || coords.length < 2) return Infinity;
-    let best = Infinity;
-    for (let i=0;i<coords.length-1;i++) {
-      const a={lat:coords[i][0],lon:coords[i][1]}, b={lat:coords[i+1][0],lon:coords[i+1][1]};
-      best=Math.min(best,distancePointSegment(point,a,b));
-    }
-    return best;
-  }
-
-  function getSegments(stops) {
-    const result = [];
-    let current = [];
-    stops.forEach(s => {
-      if (s.breakBefore && current.length) { result.push(current); current = []; }
-      if (!current.length) current = [];
-      current.push(s);
-    });
-    if (current.length) result.push(current);
-    return result;
-  }
-
-  async function fetchRoute(points) {
-    const base = ROUTERS[state.mode];
-    const compact = points.filter((p,i) => i === 0 || haversine(points[i-1],p) > 18);
-    if (compact.length < 2) return { coords:points.map(p => [p.lat,p.lon]), distance:0, duration:0, approx:true };
-    const coords = compact.map(p => Number(p.lon).toFixed(6) + "," + Number(p.lat).toFixed(6)).join(";");
-    const url = base + coords + "?overview=full&geometries=geojson&steps=false&alternatives=false";
-    try {
-      const response = await fetch(url, { signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(11000) : undefined });
-      if (!response.ok) throw new Error("routing_http_" + response.status);
-      const data = await response.json();
-      const route = data && data.code === "Ok" && data.routes && data.routes[0];
-      if (!route || !route.geometry || !Array.isArray(route.geometry.coordinates)) throw new Error("no_route");
-      const line = route.geometry.coordinates.map(c => [c[1],c[0]]);
-      return { coords:line, distance:Number(route.distance)||0, duration:Number(route.duration)||0, approx:false };
-    } catch (error) {
-      let distance = 0;
-      for (let i=1;i<compact.length;i++) distance += haversine(compact[i-1],compact[i]) * 1.28;
-      const speed = state.mode === "walk" ? 1.25 : state.mode === "bike" ? 4.2 : 8.5;
-      const line = compact.map(p => [p.lat,p.lon]);
-      return { coords:line, distance:distance, duration:distance/speed, approx:true };
-    }
-  }
-
-  function initMap() {
-    const target = $("#map");
-    if (!window.L || !L.map) {
-      target.innerHTML = '<div class="map-fallback">La carte n’a pas pu être chargée. Vérifie ta connexion internet pour charger Leaflet.</div>';
-      return;
-    }
-    state.map = L.map(target, { zoomControl:false, preferCanvas:true }).setView([48.864,2.337],13);
-    L.control.zoom({ position:"bottomright" }).addTo(state.map);
-    state.markers = L.layerGroup().addTo(state.map);
-    state.zones = L.layerGroup().addTo(state.map);
-    state.routeLayer = L.layerGroup().addTo(state.map);
-    state.userLayer = L.layerGroup().addTo(state.map);
-    applyTheme();
-    renderMap();
-    window.setTimeout(() => state.map && state.map.invalidateSize(), 200);
-  }
-
-  function renderMap() {
-    if (!state.map || !window.L) return;
-    state.markers.clearLayers();
-    state.zones.clearLayers();
-    const d = day();
-    const visible = d.stops.filter(s => Number.isFinite(s.lat) && Number.isFinite(s.lon));
-    visible.forEach((s) => {
-      const index = d.stops.indexOf(s) + 1;
-      const active = s.selected && !s.done;
-      const icon = L.divIcon({
-        className:"stop-marker" + (active ? "" : " is-muted"),
-        html:'<span style="--marker-color:' + d.color + '"><b>' + index + '</b></span>',
-        iconSize:[29,29], iconAnchor:[14,28], tooltipAnchor:[0,-22]
-      });
-      const marker = L.marker([s.lat,s.lon], { icon:icon, keyboard:true, title:s.title }).addTo(state.markers);
-      marker.bindTooltip(escapeHtml(s.title), { direction:"top", offset:[0,-14] });
-      marker.on("click", () => focusStop(s.id));
-      if (s.kind === "zone" && state.zonesVisible) {
-        L.circle([s.lat,s.lon], {
-          radius:s.radius || 220, color:d.color, weight:1.2, opacity:.7,
-          fillColor:d.color, fillOpacity:.08, dashArray:"5 7"
-        }).addTo(state.zones);
-      }
-    });
-    if (state.location) drawUserMarker();
-    if (state.routeCoords.length) drawRouteLinesFromStored();
-  }
-
-  function drawUserMarker() {
-    if (!state.map || !state.userLayer || !state.location) return;
-    state.userLayer.clearLayers();
-    const icon = L.divIcon({ className:"", html:'<span class="user-marker"></span>', iconSize:[18,18], iconAnchor:[9,9] });
-    state.userMarker = L.marker([state.location.lat,state.location.lon], { icon:icon, zIndexOffset:1000, title:"Ta position" }).addTo(state.userLayer);
-    state.userMarker.bindTooltip("Ta position", { direction:"top" });
-  }
-
-  function drawRouteLinesFromStored() {
-    // Les tracés sont également recréés lors d’un changement de thème ou de journée.
-    if (!state.routeLayer || !state.routeSegments.length) return;
-    state.routeLayer.clearLayers();
-    state.routeSegments.forEach(seg => {
-      L.polyline(seg.coords, {
-        color:day().color, weight:5, opacity:.9, lineCap:"round", lineJoin:"round",
-        dashArray:seg.approx ? "8 9" : null
-      }).addTo(state.routeLayer);
-    });
-  }
-
-  function fitMap() {
-    if (!state.map) return;
-    const points = day().stops.filter(s => s.selected && Number.isFinite(s.lat) && Number.isFinite(s.lon));
-    const latlngs = points.map(s => [s.lat,s.lon]);
-    if (state.location) latlngs.push([state.location.lat,state.location.lon]);
-    if (latlngs.length > 1) state.map.fitBounds(L.latLngBounds(latlngs).pad(.16), { maxZoom:15 });
-    else if (latlngs.length === 1) state.map.setView(latlngs[0],15);
-  }
-
-  async function calculateRoute(originOverride) {
-    const calcId = ++state.calcToken;
-    const d = day();
-    const stops = d.stops.filter(s => s.selected && !s.done && Number.isFinite(s.lat) && Number.isFinite(s.lon));
-    $("#route-status").textContent = "Calcul en cours…";
-    $("#route-distance").textContent = "Calcul du trajet…";
-    $("#route-duration").textContent = "Connexion au moteur d’itinéraire";
-    $("#route-stop-count").textContent = stops.length + " arrêts";
-    state.routeCoords = [];
-    state.routeSegments = [];
-    if (state.routeLayer) state.routeLayer.clearLayers();
-    if (stops.length < 2) {
-      $("#route-distance").textContent = stops.length + " arrêt sélectionné";
-      $("#route-duration").textContent = "Coche au moins deux étapes pour tracer un parcours.";
-      $("#route-status").textContent = "Sélection incomplète";
-      return;
-    }
-    const segments = getSegments(stops);
-    const nowDate = new Date();
-    const todayIso = nowDate.getFullYear() + "-" + String(nowDate.getMonth()+1).padStart(2,"0") + "-" + String(nowDate.getDate()).padStart(2,"0");
-    const isToday = !!originOverride && d.date === todayIso;
-    const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
-    let targetSegmentIndex = 0;
-    let applyOrigin = !!originOverride;
-    if (isToday) {
-      const candidate = segments.findIndex(seg => seg.some(s => {
-        const finish = parseMinutes(s.end || s.start);
-        return finish == null || finish >= nowMin;
-      }));
-      targetSegmentIndex = candidate < 0 ? segments.length : candidate;
-      if (targetSegmentIndex < segments.length) {
-        const starts = segments[targetSegmentIndex].map(s => parseMinutes(s.start)).filter(v => v != null);
-        const segmentStart = starts.length ? Math.min.apply(null,starts) : null;
-        const beginsAfterTransfer = !!segments[targetSegmentIndex][0].breakBefore && segmentStart != null && nowMin < segmentStart;
-        if (beginsAfterTransfer) applyOrigin = false;
-      }
-    }
-    let totalDistance = 0, totalDuration = 0, approximate = false;
-    for (let i=0;i<segments.length;i++) {
-      if (isToday && i < targetSegmentIndex) continue;
-      let part = segments[i];
-      let points = part.map(s => ({ lat:s.lat, lon:s.lon }));
-      if (originOverride && applyOrigin && i === targetSegmentIndex) {
-        const future = part.filter(s => parseMinutes(s.end || s.start) == null || parseMinutes(s.end || s.start) >= nowMin);
-        if (!future.length) continue;
-        part = future;
-        points = [{ lat:originOverride.lat, lon:originOverride.lon }].concat(part.map(s => ({lat:s.lat,lon:s.lon})));
-        if (points.length > 1 && haversine(points[0],points[1]) < 22) points.splice(1,1);
-      }
-      if (points.length < 2) continue;
-      const route = await fetchRoute(points);
-      if (calcId !== state.calcToken) return;
-      state.routeSegments.push(route);
-      state.routeCoords.push(route.coords);
-      totalDistance += route.distance;
-      totalDuration += route.duration;
-      approximate = approximate || route.approx;
-    }
-    drawRouteLinesFromStored();
-    if (state.location) drawUserMarker();
-    const flattened = state.routeCoords.reduce((all, coords) => all.concat(coords), []);
-    const bounds = flattened.length ? flattened.map(c => [c[0],c[1]]) : stops.map(s => [s.lat,s.lon]);
-    if (bounds.length && state.map && !originOverride) state.map.fitBounds(L.latLngBounds(bounds).pad(.16), { maxZoom:15 });
-    if (!state.routeSegments.length && originOverride && isToday) {
-      $("#route-distance").textContent = "Aucune étape à venir";
-      $("#route-duration").textContent = "Tous les arrêts sélectionnés sont déjà passés ou terminés.";
-      $("#route-status").textContent = "Journée terminée";
-      return;
-    }
-    $("#route-distance").textContent = formatDistance(totalDistance) + " de trajet";
-    $("#route-duration").textContent = formatDuration(totalDuration) + (approximate ? " · estimation indicative" : " · réseau " + modeLabel(state.mode));
-    $("#route-status").textContent = approximate ? "Tracé approximatif" : "Parcours calculé";
-    $("#route-stop-count").textContent = stops.length + " arrêts";
-    $("#active-stop-count").textContent = d.stops.filter(s => s.selected && !s.done).length;
-    if (originOverride) {
-      state.offRoute = false; state.offCount = 0;
-      $("#offroute-banner").hidden = true;
-      showToast("Itinéraire recalculé depuis ta position.");
-    }
-  }
-
-  function modeLabel(mode) { return mode === "bike" ? "vélo" : mode === "car" ? "routier" : "piéton"; }
-
-  function focusStop(id) {
-    const stop = day().stops.find(s => s.id === id);
-    if (!stop) return;
-    if (Number.isFinite(stop.lat) && Number.isFinite(stop.lon) && state.map) state.map.flyTo([stop.lat,stop.lon],16,{duration:.7});
-    $$(".event-card").forEach(card => card.classList.toggle("is-focused",card.dataset.focus === id));
-    const card = $("#event-" + CSS.escape(id));
-    if (card) card.scrollIntoView({ block:"nearest",behavior:"smooth" });
-  }
-
-  function selectDay(index) {
-    state.dayIndex = index;
-    state.offRoute = false;
-    state.offCount = 0;
-    $("#offroute-banner").hidden = true;
-    saveState();
-    renderTabs();
-    renderHeading();
-    renderTimeline();
-    renderNextStop();
-    renderMap();
-    calculateRoute(routeOriginForSelectedDay());
-    fitMap();
-  }
-
-  function toggleStop(id, selected) {
-    const stop = day().stops.find(s => s.id === id);
-    if (!stop) return;
-    stop.selected = selected;
-    if (!selected) stop.done = false;
-    saveState();
-    renderHeading();
-    renderTimeline();
-    renderMap();
-    calculateRoute(routeOriginForSelectedDay());
-  }
-
-  function toggleDone(id) {
-    const stop = day().stops.find(s => s.id === id);
-    if (!stop) return;
-    stop.done = !stop.done;
-    saveState();
-    renderHeading();
-    renderTimeline();
-    renderMap();
-    calculateRoute(routeOriginForSelectedDay());
-    showToast(stop.done ? "Étape marquée comme visitée." : "Étape réintégrée au parcours.");
-  }
-
-  async function recalculateFromLocation() {
-    if (state.recalculating) return;
-    if (!state.location) {
-      showToast("Active d’abord « Ma position » pour recalculer depuis le GPS.");
-      return;
-    }
-    state.recalculating = true;
-    const buttons = [$("#recalc-button"),$("#mobile-recalc"),$("#offroute-recalc")].filter(Boolean);
-    buttons.forEach(b => { b.disabled = true; b.textContent = "↻ Recalcul…"; });
-    try {
-      await calculateRoute(state.location);
-    } finally {
-      state.recalculating = false;
-      buttons.forEach(b => { b.disabled = false; b.textContent = b.id === "mobile-recalc" ? "↻ Recalculer" : b.id === "offroute-recalc" ? "Recalculer" : "↻ Recalculer l’itinéraire"; });
-    }
-  }
-
-  function setLocationButton(active) {
-    const button = $("#location-button");
-    if (!button) return;
-    button.innerHTML = "◎ <span>" + (active ? "GPS actif" : "Ma position") + "</span>";
-    button.title = active ? "Désactiver le suivi GPS" : "Activer ma position";
-    button.setAttribute("aria-label",button.title);
-  }
-
-  function gpsError(error) {
-    state.gpsRequestPending = false;
-    const gpsButton = $("#location-button");
-    if (gpsButton) gpsButton.disabled = false;
-    const status = $("#gps-indicator");
-    status.classList.remove("is-on");
-    state.location = null;
-    state.userLayer && state.userLayer.clearLayers();
-    $("#offroute-banner").hidden = true;
-    setLocationButton(state.watchId != null);
-    const text = error && error.code === 1 ? "Localisation refusée" : error && error.code === 2 ? "Position indisponible" : "Délai GPS dépassé";
-    status.querySelector("span").textContent = text;
-    showToast(error && error.code === 1 ? "Autorise la localisation dans les réglages du navigateur." : "Le GPS n’a pas pu obtenir une position fiable.");
-  }
-
-  function handlePosition(position) {
-    const coords = position.coords;
-    state.location = { lat:coords.latitude, lon:coords.longitude, accuracy:coords.accuracy || 0 };
-    const status = $("#gps-indicator");
-    status.classList.add("is-on");
-    status.querySelector("span").textContent = "GPS actif · ±" + Math.round(state.location.accuracy) + " m";
-    setLocationButton(true);
-    drawUserMarker();
-    if (!state.lastLocationCenter && state.map) {
-      state.map.setView([state.location.lat,state.location.lon],15);
-      state.lastLocationCenter = true;
-    }
-    const activeDay = day();
-    const lines = state.routeSegments.filter(seg => !seg.approx).map(seg => seg.coords);
-    const todayIso = new Date().getFullYear() + "-" + String(new Date().getMonth()+1).padStart(2,"0") + "-" + String(new Date().getDate()).padStart(2,"0");
-    const trackingTripDay = activeDay.date === todayIso;
-    if (trackingTripDay && lines.length && state.location.accuracy <= 150) {
-      let nearest = Infinity;
-      lines.forEach(line => { nearest = Math.min(nearest,distanceToLine(state.location,line)); });
-      const tolerance = Math.max(85, Math.min(190,state.location.accuracy * 1.5));
-      const insidePlannedZone = activeDay.stops.some(s => s.selected && !s.done && s.kind === "zone" &&
-        Number.isFinite(s.lat) && Number.isFinite(s.lon) && haversine(state.location,s) <= (s.radius || 200));
-      const outsideRoute = !insidePlannedZone && nearest > tolerance;
-      if (outsideRoute) state.offCount += 1;
-      else {
-        state.offCount = 0;
-        if (state.offRoute) {
-          state.offRoute = false;
-          $("#offroute-banner").hidden = true;
-        }
-      }
-      if (state.offCount >= 2 && !state.offRoute) {
-        state.offRoute = true;
-        $("#offroute-banner").hidden = false;
-        showToast("Tu sembles sorti du parcours. Recalcule quand tu veux.");
-      }
-    }
-  }
-
-  function startGps() {
-    if (!navigator.geolocation || typeof navigator.geolocation.watchPosition !== "function") {
-      showToast("La géolocalisation n’est pas disponible sur cet appareil.");
-      return;
-    }
-    if (location.protocol !== "https:" && location.hostname !== "localhost") {
-      showToast("Le GPS nécessite une connexion sécurisée HTTPS.");
-      return;
-    }
-    if (state.watchId != null) {
-      navigator.geolocation.clearWatch(state.watchId);
-      state.watchId = null;
-      state.location = null;
-      state.lastLocationCenter = false;
-      state.offRoute = false;
-      state.offCount = 0;
-      state.userLayer && state.userLayer.clearLayers();
-      $("#gps-indicator").classList.remove("is-on");
-      $("#gps-indicator").querySelector("span").textContent = "Localisation inactive";
-      setLocationButton(false);
-      $("#offroute-banner").hidden = true;
-      showToast("Suivi GPS désactivé.");
-      return;
-    }
-    if (state.gpsRequestPending) return;
-    state.gpsRequestPending = true;
-    const gpsButton = $("#location-button");
-    gpsButton.disabled = true;
-    gpsButton.querySelector("span").textContent = "Recherche…";
-    $("#gps-indicator").querySelector("span").textContent = "Demande d’autorisation…";
-    navigator.geolocation.getCurrentPosition(function (position) {
-      state.gpsRequestPending = false;
-      gpsButton.disabled = false;
-      handlePosition(position);
-      state.watchId = navigator.geolocation.watchPosition(handlePosition,gpsError,{
-        enableHighAccuracy:true,maximumAge:2500,timeout:20000
-      });
-      showToast("Localisation activée sur cet appareil.");
-    },gpsError,{
-      enableHighAccuracy:true,maximumAge:1000,timeout:15000
-    });
-  }
-
-  function applyMode(value) {
-    if (!["walk","bike","car"].includes(value)) return;
-    state.mode = value;
-    $("#travel-mode").value = value;
-    $("#mobile-mode").value = value;
-    saveState();
-    calculateRoute(routeOriginForSelectedDay());
-  }
-
-  function bindEvents() {
-    $("#day-tabs").addEventListener("click",event => {
-      const button = event.target.closest("[data-day]");
-      if (button) selectDay(Number(button.dataset.day));
-    });
-    $("#timeline").addEventListener("change",event => {
-      const input = event.target.closest("[data-select]");
-      if (input) toggleStop(input.dataset.select,input.checked);
-    });
-    $("#timeline").addEventListener("click",event => {
-      const edit = event.target.closest("[data-edit-stop]");
-      if (edit) { openPersonalStopDialog(edit.dataset.editStop); return; }
-      const remove = event.target.closest("[data-delete]");
-      if (remove) { removePersonalStop(remove.dataset.delete); return; }
-      const done = event.target.closest("[data-done]");
-      if (done) { toggleDone(done.dataset.done); return; }
-      const card = event.target.closest("[data-focus]");
-      if (card && !event.target.closest(".event-toggles")) focusStop(card.dataset.focus);
-    });
-    $("#next-stop-card").addEventListener("click",event => { const next = event.target.closest("[data-next-focus]"); if (next) focusStop(next.dataset.nextFocus); });
-    $("#theme-button").addEventListener("click",() => {
-      state.theme = state.theme === "auto" ? "dark" : state.theme === "dark" ? "light" : "auto";
-      saveState(); applyTheme();
-    });
-    const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-    if (media && media.addEventListener) media.addEventListener("change",() => { if (state.theme === "auto") applyTheme(); });
-    $("#location-button").addEventListener("click",startGps);
-    $("#add-stop").addEventListener("click",() => openPersonalStopDialog(null));
-    $("#close-stop-dialog").addEventListener("click",() => { editingPersonalStopId = null; $("#stop-dialog").close(); });
-    $("#cancel-stop").addEventListener("click",() => { editingPersonalStopId = null; $("#stop-dialog").close(); });
-    $("#stop-form").addEventListener("submit",submitPersonalStop);
-    $("#export-day").addEventListener("click",exportDayCalendar);
-    $("#recalc-button").addEventListener("click",recalculateFromLocation);
-    $("#mobile-recalc").addEventListener("click",recalculateFromLocation);
-    $("#offroute-recalc").addEventListener("click",recalculateFromLocation);
-    $("#travel-mode").addEventListener("change",event => applyMode(event.target.value));
-    $("#mobile-mode").addEventListener("change",event => applyMode(event.target.value));
-    $("#fit-button").addEventListener("click",fitMap);
-    $("#layers-button").addEventListener("click",() => {
-      state.zonesVisible = !state.zonesVisible;
-      renderMap();
-      showToast(state.zonesVisible ? "Zones de balade affichées." : "Zones de balade masquées.");
-    });
-    $$("[data-nav]").forEach(button => button.addEventListener("click",() => {
-      $$("[data-nav]").forEach(b => b.classList.toggle("is-active",b === button));
-      const target = button.dataset.nav === "calendar" ? $("#calendar-panel") : button.dataset.nav === "notes" ? $("#notes-panel") : $("#map-panel");
-      target.scrollIntoView({behavior:"smooth",block:"start"});
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      theme: state.themePref, mode: state.mode, dayIndex: state.dayIndex,
+      zones: state.zonesVisible, autoReroute: state.autoReroute,
+      run: state.run.active && !state.run.sim ? { active: true, dayIndex: state.run.dayIndex } : null,
+      stops: DAYS.map(d => d.stops.map(s => ({ id: s.id, selected: s.selected, done: !!s.done }))),
+      customStops: DAYS.map(d => d.stops.filter(s => s.custom).map(s => ({ ...s })))
     }));
-    window.addEventListener("resize",() => state.map && state.map.invalidateSize());
-    window.setInterval(renderNextStop,60000);
-  }
+  } catch (error) { /* stockage local facultatif */ }
+}
 
-  function renderAll() {
-    renderTabs(); renderHeading(); renderTimeline(); renderNextStop();
-    $("#travel-mode").value = state.mode;
-    $("#mobile-mode").value = state.mode;
-    applyTheme();
-    if (state.map) {
-      renderMap();
-      calculateRoute(routeOriginForSelectedDay());
-      fitMap();
+function restoreState() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch (error) { saved = null; }
+  if (!saved) return null;
+  if (["auto", "dark", "light"].includes(saved.theme)) state.themePref = saved.theme;
+  if (["walk", "bike", "car"].includes(saved.mode)) state.mode = saved.mode;
+  if (Number.isInteger(saved.dayIndex) && saved.dayIndex >= 0 && saved.dayIndex < DAYS.length) state.dayIndex = saved.dayIndex;
+  if (typeof saved.zones === "boolean") state.zonesVisible = saved.zones;
+  if (typeof saved.autoReroute === "boolean") state.autoReroute = saved.autoReroute;
+  if (Array.isArray(saved.stops)) {
+    DAYS.forEach((d, di) => {
+      const savedDay = saved.stops[di] || [];
+      d.stops.forEach(s => {
+        const found = savedDay.find(x => x && x.id === s.id);
+        if (!found) return;
+        if (typeof found.selected === "boolean") s.selected = found.selected;
+        if (typeof found.done === "boolean") s.done = found.done;
+      });
+    });
+  }
+  if (Array.isArray(saved.customStops)) {
+    DAYS.forEach((d, di) => {
+      (Array.isArray(saved.customStops[di]) ? saved.customStops[di] : []).forEach(s => {
+        if (!s || typeof s.id !== "string" || d.stops.some(existing => existing.id === s.id)) return;
+        const lat = s.lat == null ? NaN : Number(s.lat), lon = s.lon == null ? NaN : Number(s.lon);
+        const time = v => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v || "") ? v : "");
+        d.stops.push({
+          id: s.id, title: String(s.title || "Étape personnelle").slice(0, 100), place: String(s.place || "").slice(0, 180),
+          note: String(s.note || "").slice(0, 240), start: time(s.start), end: time(s.end), category: "Ajout personnel", custom: true,
+          lat: Number.isFinite(lat) && Math.abs(lat) <= 90 ? lat : null, lon: Number.isFinite(lon) && Math.abs(lon) <= 180 ? lon : null,
+          selected: !!s.selected, done: !!s.done
+        });
+      });
+      sortStops(d);
+    });
+  }
+  return saved;
+}
+
+function sortStops(d) {
+  d.stops.sort((a, b) => (parseMinutes(a.start) ?? 9999) - (parseMinutes(b.start) ?? 9999));
+}
+
+/* ----------------------------------------------------------------------- thème */
+
+function systemScheme() {
+  if (!window.matchMedia) return null;
+  if (window.matchMedia("(prefers-color-scheme: dark)").matches) return "dark";
+  if (window.matchMedia("(prefers-color-scheme: light)").matches) return "light";
+  return null;
+}
+
+function applyTheme() {
+  state.theme = resolveTheme({ pref: state.themePref, system: systemScheme(), minutes: minutesOfDay(new Date()) });
+  document.documentElement.dataset.theme = state.theme;
+  const meta = $('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", state.theme === "dark" ? "#23262a" : "#f8f9fa");
+  updateTiles();
+  syncSettingsUi();
+  if (state.map) { renderMarkers(); drawRoute(); }
+}
+
+function updateTiles() {
+  if (!state.map || !window.L || state.tileTheme === state.theme) return;
+  if (state.tiles) state.map.removeLayer(state.tiles);
+  const cfg = TILES[state.theme];
+  state.tiles = L.tileLayer(cfg.url, { maxZoom: 19, subdomains: cfg.sub, detectRetina: true, attribution: ATTRIBUTION, crossOrigin: true });
+  state.tiles.addTo(state.map);
+  state.tileTheme = state.theme;
+}
+
+/* ------------------------------------------------------------------------ carte */
+
+function initMap() {
+  const target = $("#map");
+  if (!window.L || !L.map) {
+    target.innerHTML = '<p style="padding:96px 24px;text-align:center;color:var(--muted)">La carte n’a pas pu être chargée. Vérifie ta connexion internet puis recharge la page.</p>';
+    return;
+  }
+  const map = L.map(target, { zoomControl: false, zoomSnap: 0.5, zoomDelta: 1, wheelPxPerZoomLevel: 90 }).setView([48.862, 2.337], 13);
+  state.map = map;
+  ["zones", "route", "markers", "me"].forEach(name => { state.layers[name] = L.layerGroup().addTo(map); });
+  map.on("dragstart", () => { if (state.gps.follow) { state.gps.follow = false; syncGpsUi(); } });
+  updateTiles();
+}
+
+function mapInsets() {
+  if (isDesktop()) {
+    const left = state.panelCollapsed ? 56 : 408 + 36;
+    return { top: state.run.active ? 190 : 40, right: 40, bottom: 110, left };
+  }
+  const nowCard = $("#now-card");
+  const nowH = nowCard && !nowCard.hidden ? nowCard.offsetHeight + 8 : 0;
+  return { top: 70 + nowH, right: 72, bottom: SHEET[state.sheet] + 84, left: 24 };
+}
+
+/** Centre la carte pour que le point soit dans la partie visible (hors panneau / feuille). */
+function focusOn(lat, lon, zoom) {
+  if (!state.map) return;
+  const map = state.map, ins = mapInsets(), size = map.getSize();
+  const z = zoom || Math.max(map.getZoom(), 15.5);
+  const cx = ins.left + (size.x - ins.left - ins.right) / 2, cy = ins.top + (size.y - ins.top - ins.bottom) / 2;
+  const centerPx = map.project([lat, lon], z).subtract([cx - size.x / 2, cy - size.y / 2]);
+  const center = map.unproject(centerPx, z);
+  if (prefersReducedMotion()) map.setView(center, z, { animate: false });
+  else map.flyTo(center, z, { duration: 0.6 });
+}
+
+function fitPoints(points, maxZoom) {
+  if (!state.map || !points.length) return;
+  const ins = mapInsets();
+  if (points.length === 1) { focusOn(points[0][0], points[0][1], maxZoom || 16); return; }
+  state.map.fitBounds(L.latLngBounds(points), {
+    paddingTopLeft: [ins.left, ins.top], paddingBottomRight: [ins.right, ins.bottom], maxZoom: maxZoom || 16, animate: !prefersReducedMotion()
+  });
+}
+
+function fitDay() {
+  const d = day(), points = d.stops.filter(s => s.selected && hasGeo(s)).map(s => [s.lat, s.lon]);
+  const pos = effectivePosition();
+  if (pos && isLiveDay(d)) points.push([pos.lat, pos.lon]);
+  fitPoints(points, 16);
+}
+
+function numbering(d) {
+  const map = new Map();
+  let n = 0;
+  d.stops.forEach(s => { if (hasGeo(s)) map.set(s.id, ++n); });
+  return map;
+}
+
+/** Statut horaire de la journée affichée (null hors journée « en cours »). */
+function liveStatus(d) {
+  return isLiveDay(d) ? getDayStatus(d.stops, nowMin()) : null;
+}
+
+function stopFlag(stop, status) {
+  if (stop.done) return "done";
+  if (!status) return "";
+  if (status.current && status.current.id === stop.id) return "current";
+  if (status.next && status.next.id === stop.id) return "next";
+  return "";
+}
+
+function renderMarkers() {
+  if (!state.map) return;
+  const { markers, zones } = state.layers;
+  markers.clearLayers(); zones.clearLayers();
+  const d = day(), status = liveStatus(d), nums = numbering(d), color = dayColor(state.dayIndex);
+  d.stops.filter(hasGeo).forEach(s => {
+    const flag = stopFlag(s, status);
+    const classes = ["pin", s.kind === "zone" ? "is-zone" : "", flag ? "is-" + flag : "", !s.selected ? "is-off" : "", state.selectedId === s.id ? "is-selected" : ""].join(" ");
+    const inner = flag === "done" ? ico("check") : "<b>" + nums.get(s.id) + "</b>";
+    const icon = L.divIcon({ className: "pin-wrap", html: '<div class="' + classes + '" style="--c:' + color + '"><span>' + inner + "</span></div>", iconSize: [32, 32], iconAnchor: [16, 38] });
+    const marker = L.marker([s.lat, s.lon], { icon, keyboard: true, title: s.title, riseOnHover: true, zIndexOffset: flag === "current" ? 800 : flag === "next" ? 500 : state.selectedId === s.id ? 600 : 0 }).addTo(markers);
+    marker.bindTooltip(esc(s.title), { direction: "top", offset: [0, -34], permanent: flag === "current" || flag === "next", opacity: 1 });
+    marker.on("click", () => selectStop(s.id, { fromMap: true }));
+    if (s.kind === "zone" && state.zonesVisible && s.selected && !s.done) {
+      L.circle([s.lat, s.lon], { radius: s.radius || 220, color, weight: 1.5, opacity: 0.8, fillColor: color, fillOpacity: 0.1, dashArray: "6 7", interactive: false }).addTo(zones);
     }
+  });
+}
+
+function drawRoute() {
+  if (!state.map) return;
+  const layer = state.layers.route;
+  layer.clearLayers();
+  const surface = cssVar("--surface") || "#fff", color = dayColor(state.dayIndex), blue = state.theme === "dark" ? "#8ab4f8" : "#1a73e8";
+  const live = isLiveDay(day());
+  state.route.segments.forEach(seg => {
+    L.polyline(seg.coords, { color: surface, weight: 9, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
+    L.polyline(seg.coords, { color, weight: 5, opacity: live ? 0.8 : 0.95, lineCap: "round", lineJoin: "round", dashArray: seg.approx ? "2 9" : null, interactive: false }).addTo(layer);
+  });
+  const leg = state.route.leg;
+  if (leg) {
+    const pos = effectivePosition();
+    const coords = pos && !leg.approx ? remainingLine(pos, leg.coords) : leg.coords;
+    L.polyline(coords, { color: surface, weight: 11, opacity: 0.95, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
+    L.polyline(coords, { color: blue, weight: 6.5, opacity: 1, lineCap: "round", lineJoin: "round", dashArray: leg.approx ? "2 10" : null, interactive: false }).addTo(layer);
+  }
+}
+
+function drawMe() {
+  if (!state.map) return;
+  const layer = state.layers.me, pos = state.gps.position;
+  layer.clearLayers();
+  state.userMarker = null;
+  if (!pos) return;
+  if (pos.accuracy > 20) L.circle([pos.lat, pos.lon], { radius: pos.accuracy, color: "#1a73e8", weight: 1, opacity: 0.35, fillColor: "#1a73e8", fillOpacity: 0.1, interactive: false }).addTo(layer);
+  const icon = L.divIcon({ className: "me-wrap", html: '<div class="me"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
+  state.userMarker = L.marker([pos.lat, pos.lon], { icon, interactive: false, zIndexOffset: 1500, keyboard: false }).addTo(layer);
+}
+
+/* --------------------------------------------------------------------- itinéraire */
+
+async function fetchRoute(points, { cache = true } = {}) {
+  const compact = points.filter((p, i) => i === 0 || haversine(points[i - 1], p) > 18);
+  if (compact.length < 2) return { coords: points.map(p => [p.lat, p.lon]), distance: 0, duration: 0, approx: false };
+  const key = routeCacheKey(state.mode, compact);
+  if (cache && routeCache.has(key)) return routeCache.get(key);
+  const coordinates = compact.map(p => p.lon.toFixed(6) + "," + p.lat.toFixed(6)).join(";");
+  const url = ROUTERS[state.mode] + coordinates + "?overview=full&geometries=geojson&steps=false&alternatives=" + (compact.length === 2 ? "true" : "false");
+  try {
+    const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(11000) : undefined;
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error("routage_" + response.status);
+    const data = await response.json();
+    if (!data || data.code !== "Ok" || !Array.isArray(data.routes)) throw new Error("aucun_trajet");
+    const best = pickShortestRoute(data.routes, state.mode);
+    if (!best || !best.geometry || !Array.isArray(best.geometry.coordinates)) throw new Error("aucun_trajet");
+    const result = { coords: best.geometry.coordinates.map(c => [c[1], c[0]]), distance: best.distance, duration: best.duration, approx: false };
+    if (cache) routeCache.set(key, result);
+    return result;
+  } catch (error) {
+    return estimateRoute(compact, state.mode);
+  }
+}
+
+let routeTimer = null;
+/** Recalcule après un court délai : plusieurs clics rapprochés ne font qu’une requête. */
+function scheduleRoute(delay) {
+  clearTimeout(routeTimer);
+  routeTimer = setTimeout(() => calculateRoute({ reason: "plan" }), delay == null ? 350 : delay);
+}
+
+/**
+ * Calcule le tracé de la journée affichée.
+ * reason : "plan" (changement de sélection, de jour, de mode) · "advance" (étape suivante) ·
+ *          "gps" (première position) · "auto" (sortie de parcours) · "manual" (bouton Recalculer).
+ */
+async function calculateRoute({ reason = "plan" } = {}) {
+  const token = ++state.route.token, d = day(), live = isLiveDay(d), position = effectivePosition();
+  const plan = planRoute(d.stops, { live, nowMin: nowMin(), position, withLeg: reason === "manual" });
+  state.route.busy = true;
+  setRecalcBusy(true);
+  renderRouteChip();
+  let leg = null, segments = [];
+  try {
+    const jobs = [plan.leg ? fetchRoute([plan.leg.from, plan.leg.to], { cache: false }) : Promise.resolve(null)];
+    plan.segments.filter(seg => seg.length > 1).forEach(seg => jobs.push(fetchRoute(seg)));
+    const results = await Promise.all(jobs);
+    leg = results[0];
+    segments = results.slice(1);
+  } catch (error) { /* fetchRoute ne rejette pas ; garde-fou */ }
+  if (token !== state.route.token) return; // un calcul plus récent a pris le relais
+  state.route.plan = plan;
+  state.route.leg = leg ? { ...leg, toId: plan.leg.to.id, toTitle: (d.stops.find(s => s.id === plan.leg.to.id) || {}).title || "" } : null;
+  state.route.segments = segments;
+  state.route.approx = !!(leg && leg.approx) || segments.some(s => s.approx);
+  state.route.busy = false;
+  state.offCount = 0;
+  hideOffroute();
+  setRecalcBusy(false);
+  drawRoute();
+  renderRouteChip();
+  renderNow();
+  if (reason === "manual") {
+    const fromHere = !!state.route.leg;
+    showToast(state.route.approx ? "Trajet recalculé (estimation : le service d’itinéraire ne répond pas)."
+      : fromHere ? "Chemin le plus court recalculé depuis ta position." : "Trajet recalculé.");
+    if (fromHere) fitPoints([[plan.leg.from.lat, plan.leg.from.lon], [plan.leg.to.lat, plan.leg.to.lon]], 17);
+  } else if (reason === "auto") {
+    showToast("Itinéraire recalculé depuis ta position.");
+  } else if (reason === "gps" && plan.leg && state.run.active) {
+    fitPoints([[plan.leg.from.lat, plan.leg.from.lon], [plan.leg.to.lat, plan.leg.to.lon]], 16);
+  }
+}
+
+function setRecalcBusy(busy) {
+  const button = $("#recalc-button");
+  button.classList.toggle("is-busy", busy);
+  button.disabled = busy;
+  $("#recalc-label").textContent = busy ? "Calcul…" : "Recalculer";
+}
+
+function renderRouteChip() {
+  const chip = $("#route-chip"), main = $("#route-main"), sub = $("#route-sub");
+  const { busy, leg, segments, plan, approx } = state.route;
+  chip.classList.toggle("is-approx", !!approx && !busy);
+  if (busy && !segments.length && !leg) { main.textContent = "Calcul du trajet…"; sub.textContent = "Chemin le plus court " + MODE_LABEL[state.mode]; return; }
+  const pos = effectivePosition();
+  if (leg) {
+    const along = pos && !leg.approx ? projectOnLine(pos, leg.coords).remaining : leg.distance;
+    const distance = Math.min(leg.distance, along);
+    const seconds = leg.distance ? leg.duration * (distance / leg.distance) : 0;
+    if (pos && haversine(pos, plan.leg.to) <= ARRIVAL_RADIUS_M) { main.textContent = "Tu es arrivé"; sub.textContent = leg.toTitle; return; }
+    main.textContent = formatDistance(distance) + " · " + formatDuration(seconds);
+    sub.textContent = (leg.approx ? "Estimation · " : "") + "Vers " + leg.toTitle;
+    return;
+  }
+  if (!segments.length) {
+    const live = isLiveDay(day());
+    main.textContent = plan && plan.remaining.length === 1 ? "Une seule étape à rejoindre" : live ? "Plus rien à tracer" : "Aucun trajet à tracer";
+    sub.textContent = live ? "Les prochaines étapes ne sont pas sur la carte." : "Coche au moins deux étapes « sur la carte ».";
+    return;
+  }
+  const distance = segments.reduce((sum, s) => sum + s.distance, 0), seconds = segments.reduce((sum, s) => sum + s.duration, 0);
+  const stopsCount = plan ? plan.remaining.length : 0;
+  main.textContent = formatDistance(distance) + " · " + formatDuration(seconds);
+  sub.textContent = approx ? "Estimation indicative · service d’itinéraire indisponible" : stopsCount + " étape" + (stopsCount > 1 ? "s" : "") + " · " + MODE_LABEL[state.mode];
+}
+
+/* ------------------------------------------------------------------ « maintenant » */
+
+function travelInfo(stop) {
+  const leg = state.route.leg;
+  if (!leg || leg.toId !== stop.id) return "";
+  const pos = effectivePosition();
+  const distance = pos && !leg.approx ? Math.min(leg.distance, projectOnLine(pos, leg.coords).remaining) : leg.distance;
+  const seconds = leg.distance ? leg.duration * (distance / leg.distance) : 0;
+  return formatDistance(distance) + " · " + formatDuration(seconds) + " " + MODE_LABEL[state.mode];
+}
+
+function nowStopLine(stop, withTravel) {
+  const w = (getDayStatus(DAYS[state.run.dayIndex].stops, nowMin()).windows || new Map()).get(stop.id);
+  const when = w ? formatClock(w.start) + (w.explicitEnd ? " – " + formatClock(w.end) : "") : "";
+  const travel = withTravel ? travelInfo(stop) : "";
+  return [when, travel].filter(Boolean).join(" · ");
+}
+
+function renderNow() {
+  const host = $("#now-card");
+  document.body.classList.toggle("has-now", state.run.active);
+  if (!state.run.active) { host.hidden = true; host.innerHTML = ""; return; }
+  const rd = DAYS[state.run.dayIndex], status = getDayStatus(rd.stops, nowMin()), color = dayColor(state.run.dayIndex);
+  const { phase, current, next } = status;
+  const focusTarget = [current, next].find(s => s && hasGeo(s));
+  const sim = state.run.sim;
+  let badge, when = "", title, place = "", note = "", progress = "", nextBlock = "", actions = "";
+
+  if (phase === "during") {
+    const w = status.windows.get(current.id);
+    badge = '<span class="now-badge live">En cours</span>';
+    when = "jusqu’à " + formatClock(w.end) + " · " + formatIn(status.minutesToEnd).replace("dans ", "dans ");
+    title = current.title; place = current.place; note = current.note;
+    progress = '<div class="progress now-more" aria-hidden="true"><i style="width:' + Math.round(status.progress * 100) + '%"></i></div>';
+  } else if (phase === "between" || phase === "before") {
+    badge = '<span class="now-badge">' + (phase === "before" ? "La journée commence" : "Pause avant la suite") + "</span>";
+    when = formatIn(status.minutesToNext) + " · " + formatClock(status.windows.get(next.id).start);
+    title = next.title; place = next.place; note = next.note;
+  } else if (phase === "after") {
+    badge = '<span class="now-badge">Journée terminée</span>';
+    title = "Belle journée !"; place = status.doneCount + " étape" + (status.doneCount > 1 ? "s" : "") + " cochée" + (status.doneCount > 1 ? "s" : "") + " sur " + status.total + ".";
+  } else {
+    badge = '<span class="now-badge">Sans horaires</span>';
+    title = "Aucun horaire pour cette journée"; place = "Ajoute des heures aux étapes pour suivre ton programme.";
   }
 
-  restoreState();
-  bindEvents();
-  initMap();
+  if (phase === "during") {
+    if (next) {
+      const nw = status.windows.get(next.id), travel = travelInfo(next);
+      nextBlock = '<div class="now-next now-more"><span class="now-badge">Ensuite · ' + formatClock(nw.start) + " · " + esc(formatIn(status.minutesToNext)) + "</span><strong>" + esc(next.title) + "</strong><small>" +
+        esc([next.place, travel].filter(Boolean).join(" · ")) + "</small></div>";
+    } else nextBlock = '<div class="now-next now-more"><span class="now-badge">Ensuite</span><strong>Dernière étape de la journée</strong></div>';
+  } else if (phase === "between" || phase === "before") {
+    const travel = travelInfo(next);
+    if (travel) place = [place, travel].filter(Boolean).join(" · ");
+  }
+
+  if (focusTarget) actions += '<button class="btn btn-tonal" type="button" data-act="focus" data-id="' + esc(focusTarget.id) + '">' + ico("pin") + (focusTarget === current ? "Voir ici" : "Voir la prochaine") + "</button>";
+  if (phase === "during") actions += '<button class="btn btn-ghost" type="button" data-act="done" data-id="' + esc(current.id) + '">' + ico("check") + "Terminé</button>";
+
+  const simRow = sim ? '<div class="now-sim"><span>Simulation · <strong>' + formatClock(minutesOfDay(now())) + "</strong></span>" +
+    '<button type="button" data-act="sim-speed">' + (sim.speed === 1 ? "Accélérer ×60" : "Temps réel") + '</button><button type="button" data-act="end-day">Quitter</button></div>' : "";
+
+  host.hidden = false;
+  host.style.setProperty("--c", color);
+  host.className = "now-card" + (state.nowCompact ? " is-compact" : "") + (phase === "after" || phase === "empty" ? " is-empty" : "");
+  host.innerHTML =
+    '<div class="now-top">' + badge + '<span class="now-when">' + esc(when) + "</span>" +
+    '<button class="icon-btn small now-toggle" type="button" data-act="now-compact" aria-label="' + (state.nowCompact ? "Développer" : "Réduire") + '">' + ico(state.nowCompact ? "chev-down" : "chev-up") + "</button>" +
+    '<button class="icon-btn small" type="button" data-act="end-day" aria-label="Terminer la journée" title="Terminer la journée">' + ico("x") + "</button></div>" +
+    "<h2>" + esc(title) + "</h2>" + (place ? '<p class="now-place">' + esc(place) + "</p>" : "") +
+    progress + (note && phase !== "after" ? '<p class="now-note now-more">' + esc(note) + "</p>" : "") + nextBlock +
+    (actions ? '<div class="now-actions now-more">' + actions + "</div>" : "") + simRow;
+}
+
+function updateNowProgress() {
+  const bar = $("#now-card .progress i");
+  if (!bar || !state.run.active) return;
+  const status = getDayStatus(DAYS[state.run.dayIndex].stops, nowMin());
+  if (status.phase === "during") bar.style.width = Math.round(status.progress * 100) + "%";
+}
+
+/** Appelé régulièrement : détecte un changement d’étape et met à jour ce qui en dépend. */
+function tick() {
+  const d = state.run.active ? DAYS[state.run.dayIndex] : day();
+  const live = state.run.active || isLiveDay(d);
+  if (!live) { state.signature = null; return; }
+  const status = getDayStatus(d.stops, nowMin());
+  const signature = [state.run.dayIndex, status.phase, status.current && status.current.id, status.next && status.next.id].join("|");
+  if (signature !== state.signature) {
+    const first = state.signature == null;
+    state.signature = signature;
+    if (!first && state.run.active && status.phase === "during") showToast("C’est l’heure : " + status.current.title);
+    else if (!first && state.run.active && status.phase === "after") showToast("La journée est terminée. Belle balade !");
+    renderNow(); renderList(); renderMarkers(); renderAgenda();
+    if (!first && isLiveDay(day())) calculateRoute({ reason: "advance" });
+  } else {
+    updateNowProgress();
+    if (state.run.active) renderNow();
+    placeNowLines();
+    renderRouteChip();
+  }
+}
+
+/* ------------------------------------------------------------ « Je lance la journée » */
+
+function startDay() {
+  if (state.run.active) { endDay(); return; }
+  const realIndex = DAYS.findIndex(d => d.date === isoDate(new Date()));
+  if (realIndex >= 0) { beginRun(realIndex, null); return; }
+  openSimDialog();
+}
+
+function beginRun(index, sim) {
+  state.run = { active: true, dayIndex: index, sim };
+  state.signature = null;
+  document.body.classList.add("is-live");
+  if (state.dayIndex !== index) { state.dayIndex = index; state.selectedId = null; }
+  if (!sim) startGps({ fromRun: true, follow: false });
+  saveState();
   renderAll();
-  if ("serviceWorker" in navigator && location.protocol === "https:") { window.addEventListener("load",() => navigator.serviceWorker.register("./service-worker.js").catch(() => {}),{once:true}); }
-  window.SPANIEL = {
-    days: DAYS,
-    recalculate: recalculateFromLocation,
-    locate: startGps,
-    selectDay: selectDay
+  tick();
+  scheduleRoute(0);
+  const status = getDayStatus(DAYS[index].stops, nowMin());
+  const target = [status.current, status.next].find(s => s && hasGeo(s));
+  if (target) focusOn(target.lat, target.lon, 15.5); else fitDay();
+  if (state.sheet !== "peek" && !isDesktop()) setSheet("peek");
+  showToast(sim ? "Simulation lancée : " + DAYS[index].name + "." : "Bonne journée ! SPANIEL suit ton programme.");
+}
+
+function endDay() {
+  const wasSim = !!state.run.sim;
+  state.run = { active: false, dayIndex: state.run.dayIndex, sim: null };
+  state.signature = null;
+  document.body.classList.remove("is-live");
+  if (state.gps.startedByRun) stopGps();
+  saveState();
+  renderAll();
+  scheduleRoute(0);
+  showToast(wasSim ? "Simulation terminée." : "Journée terminée. À bientôt !");
+}
+
+function openSimDialog() {
+  const d = day(), first = d.stops.map(s => parseMinutes(s.start)).filter(v => v != null).sort((a, b) => a - b)[0] ?? 9 * 60;
+  $("#sim-text").textContent = "Le programme se déroule du 11 au 13 décembre 2026. Je peux simuler « " + d.name + " » : l’horloge démarre à " + formatClock(first) +
+    " et avance en temps réel (tu pourras l’accélérer). Ta position réelle n’est pas utilisée pendant la simulation.";
+  $("#sim-dialog").showModal();
+}
+
+function startSimulation() {
+  const index = state.dayIndex, d = DAYS[index];
+  const times = d.stops.map(s => parseMinutes(s.start)).filter(v => v != null).sort((a, b) => a - b);
+  const first = times.length ? times[0] : 9 * 60;
+  const [y, m, dd] = d.date.split("-").map(Number);
+  const base = new Date(y, m - 1, dd, Math.floor(first / 60), first % 60, 0).getTime();
+  beginRun(index, { base, realStart: Date.now(), speed: 1 });
+}
+
+function toggleSimSpeed() {
+  const sim = state.run.sim;
+  if (!sim) return;
+  const current = now().getTime();
+  sim.base = current; sim.realStart = Date.now();
+  sim.speed = SIM_SPEEDS[(SIM_SPEEDS.indexOf(sim.speed) + 1) % SIM_SPEEDS.length];
+  renderNow();
+  showToast(sim.speed === 1 ? "Horloge simulée en temps réel." : "Horloge simulée accélérée : 1 min = 1 s.");
+}
+
+/* ---------------------------------------------------------------- position (GPS) */
+
+function startGps({ fromRun = false, follow = true } = {}) {
+  if (!navigator.geolocation || typeof navigator.geolocation.watchPosition !== "function") { showToast("La géolocalisation n’est pas disponible sur cet appareil."); syncGpsUi(); return false; }
+  if (!window.isSecureContext) { showToast("Le GPS nécessite une connexion sécurisée (HTTPS)."); syncGpsUi(); return false; }
+  if (state.gps.watchId != null) { if (follow) followMe(); return true; }
+  if (state.gps.pending) return true;
+  state.gps.pending = true;
+  state.gps.startedByRun = fromRun;
+  state.gps.follow = follow;
+  syncGpsUi();
+  navigator.geolocation.getCurrentPosition(position => {
+    state.gps.pending = false;
+    onPosition(position, true);
+    state.gps.watchId = navigator.geolocation.watchPosition(position2 => onPosition(position2, false), onGpsError, { enableHighAccuracy: true, maximumAge: 2500, timeout: 20000 });
+    syncGpsUi();
+  }, onGpsError, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
+  return true;
+}
+
+function stopGps() {
+  if (state.gps.watchId != null) navigator.geolocation.clearWatch(state.gps.watchId);
+  Object.assign(state.gps, { watchId: null, pending: false, position: null, follow: false, startedByRun: false, pendingManual: false });
+  state.offCount = 0;
+  hideOffroute();
+  drawMe();
+  syncGpsUi();
+  if (isLiveDay(day())) scheduleRoute(0);
+}
+
+function onGpsError(error) {
+  const denied = error && error.code === 1;
+  const manual = state.gps.pendingManual;
+  state.gps.pending = false;
+  state.gps.pendingManual = false;
+  if (state.gps.watchId == null) { state.gps.position = null; state.gps.follow = false; drawMe(); }
+  state.gps.error = denied ? "Localisation refusée" : error && error.code === 2 ? "Position indisponible" : "Délai GPS dépassé";
+  syncGpsUi();
+  if (state.gps.watchId == null && !state.run.active) showToast(denied ? "Autorise la localisation dans les réglages du navigateur." : "Le GPS n’a pas pu obtenir de position fiable.");
+  if (manual) { showToast("Position indisponible : trajet recalculé sans elle."); calculateRoute({ reason: "plan" }); }
+}
+
+function onPosition(position, first) {
+  const c = position.coords;
+  state.gps.position = { lat: c.latitude, lon: c.longitude, accuracy: c.accuracy || 0, ts: Date.now() };
+  state.gps.error = "";
+  drawMe();
+  syncGpsUi();
+  if (first) {
+    if (state.gps.follow) focusOn(c.latitude, c.longitude, 16);
+    if (state.gps.pendingManual) { state.gps.pendingManual = false; calculateRoute({ reason: "manual" }); }
+    else if (isLiveDay(day())) calculateRoute({ reason: "gps" });
+    return;
+  }
+  if (state.gps.follow && state.map) {
+    const ins = mapInsets(), size = state.map.getSize(), z = state.map.getZoom();
+    const cx = ins.left + (size.x - ins.left - ins.right) / 2, cy = ins.top + (size.y - ins.top - ins.bottom) / 2;
+    state.map.setView(state.map.unproject(state.map.project([c.latitude, c.longitude], z).subtract([cx - size.x / 2, cy - size.y / 2]), z), z, { animate: !prefersReducedMotion() });
+  }
+  if (state.route.leg) drawRoute();
+  renderRouteChip();
+  checkOffRoute_();
+}
+
+/** Sortie de parcours : deux mesures consécutives hors tolérance → recalcul (auto) ou alerte. */
+function checkOffRoute_() {
+  const pos = effectivePosition(), leg = state.route.leg;
+  if (!pos || !leg || leg.approx || !isLiveDay(day())) { state.offCount = 0; hideOffroute(); return; }
+  const zone = zoneContaining(day().stops, pos);
+  const result = checkOffRoute(pos, leg.coords, { mode: state.mode, insideZone: !!zone });
+  if (!result.reliable) return;
+  if (!result.off) { state.offCount = 0; hideOffroute(); return; }
+  state.offCount += 1;
+  if (state.offCount < 2 || state.route.busy) return;
+  if (state.autoReroute && Date.now() - state.lastRerouteAt > REROUTE_MIN_GAP_MS) {
+    state.lastRerouteAt = Date.now();
+    showToast("Tu t’es écarté du trajet : calcul du chemin le plus court…");
+    calculateRoute({ reason: "auto" });
+  } else showOffroute();
+}
+
+function showOffroute() {
+  $("#offroute").hidden = false;
+  $("#recalc-button").classList.add("is-alert");
+}
+function hideOffroute() {
+  $("#offroute").hidden = true;
+  $("#recalc-button").classList.remove("is-alert");
+}
+
+function followMe() {
+  const pos = state.gps.position;
+  state.gps.follow = true;
+  if (pos) focusOn(pos.lat, pos.lon, Math.max(state.map ? state.map.getZoom() : 16, 16));
+  syncGpsUi();
+}
+
+function syncGpsUi() {
+  const g = state.gps, tracking = g.watchId != null, sim = !!state.run.sim;
+  const locate = $("#locate-button");
+  locate.classList.toggle("is-on", tracking && g.follow);
+  locate.setAttribute("aria-pressed", String(tracking && g.follow));
+  locate.title = tracking ? (g.follow ? "Position suivie" : "Recentrer sur ma position") : "Ma position";
+  $("#switch-gps").checked = tracking || g.pending;
+  let text = "Désactivé";
+  if (g.pending) text = "Recherche de ta position…";
+  else if (tracking && g.position) text = sim ? "Actif · non utilisé pendant la simulation" : "Actif · précision ± " + Math.round(g.position.accuracy) + " m";
+  else if (g.error) text = g.error;
+  $("#gps-status").textContent = text;
+}
+
+/** Bouton « Recalculer » : chemin le plus court depuis la position actuelle. */
+function manualRecalc() {
+  if (state.route.busy) return;
+  if (state.gps.watchId == null && !state.run.sim) {
+    if (!state.gps.pending) {
+      state.gps.pendingManual = true;
+      if (!startGps({ follow: false })) { state.gps.pendingManual = false; calculateRoute({ reason: "plan" }); }
+      else showToast("Je cherche ta position pour partir de là où tu es…");
+    }
+    return;
+  }
+  if (state.run.sim) showToast("Simulation : le trajet est recalculé sans ta position réelle.");
+  calculateRoute({ reason: "manual" });
+}
+
+/* ------------------------------------------------------------- liste des étapes */
+
+function stopCardHtml(s, ctx) {
+  const { status, nums, d } = ctx, flag = stopFlag(s, status), geo = hasGeo(s), selected = state.selectedId === s.id;
+  const w = (status || getDayStatus(d.stops, 0)).windows.get(s.id);
+  const cls = ["stop", s.kind === "zone" ? "is-zone" : "", !geo || !s.selected ? "is-off" : "", s.done ? "is-done" : "", flag ? "is-" + flag : "", selected ? "is-selected" : ""].join(" ").replace(/\s+/g, " ");
+  const dot = s.done ? ico("check") : geo ? nums.get(s.id) : ico(/métro/i.test(s.category || "") ? "metro" : "clock");
+  const time = s.start ? "<strong>" + esc(s.start) + "</strong>" + (s.end ? "<small>" + esc(s.end) + "</small>" : "") : "<strong>—</strong>";
+  let badge = "";
+  if (flag === "current") badge = '<span class="stop-badge">En cours</span>';
+  else if (flag === "next") badge = '<span class="stop-badge soft">Ensuite</span>';
+  else if (s.done) badge = '<span class="stop-badge soft">Fait</span>';
+  const zone = s.kind === "zone" ? '<span class="stop-badge soft">' + ico("zone") + " Zone · " + (s.radius || 200) + " m</span>" : "";
+  const notes = [];
+  if (!geo) notes.push("Position non définie · hors tracé");
+  else if (!s.selected) notes.push("Hors de la carte et du trajet");
+  if (s.breakBefore) notes.push("Transfert non tracé avant cette étape");
+  const act = (name, label, icon, pressed) => '<button class="btn" type="button" data-act="' + name + '" data-id="' + esc(s.id) + '"' + (pressed != null ? ' aria-pressed="' + pressed + '"' : "") + ">" + ico(icon) + label + "</button>";
+  const actions = (geo ? act("focus", "Voir sur la carte", "pin") + act("sel", "Sur le trajet", "nav", String(!!s.selected)) : "") +
+    act("done", s.done ? "Pas encore fait" : "Fait", "check", String(!!s.done)) +
+    (s.custom ? act("edit", "Modifier", "edit") + '<button class="btn danger" type="button" data-act="del" data-id="' + esc(s.id) + '">' + ico("trash") + "Supprimer</button>" : "");
+  return '<li class="' + cls + '" data-id="' + esc(s.id) + '" style="--c:' + dayColor(state.dayIndex) + '">' +
+    '<div class="stop-time">' + time + '</div><div class="stop-rail"><span class="stop-dot">' + dot + "</span></div>" +
+    '<div class="stop-card" role="button" tabindex="0" data-act="select" data-id="' + esc(s.id) + '" aria-expanded="' + selected + '">' +
+    '<div class="stop-head"><span class="stop-cat">' + esc(s.category || "Étape") + "</span>" + badge + zone + "</div>" +
+    '<h3 class="stop-title">' + esc(s.title) + "</h3>" +
+    (s.place ? '<p class="stop-place">' + ico("pin") + "<span>" + esc(s.place) + "</span></p>" : "") +
+    (s.note ? '<p class="stop-note">' + esc(s.note) + "</p>" : "") +
+    (notes.length ? '<p class="stop-meta">' + esc(notes.join(" · ")) + "</p>" : "") +
+    (w && !w.explicitEnd && s.start ? "" : "") +
+    '<div class="stop-actions">' + actions + "</div></div></li>";
+}
+
+function renderList() {
+  const d = day(), status = liveStatus(d), nums = numbering(d);
+  const items = d.stops.filter(s => state.filter === "all" || (state.filter === "zone") === (s.kind === "zone"));
+  $("#stop-list").innerHTML = items.length ? items.map(s => stopCardHtml(s, { status, nums, d })).join("") : '<li class="empty-list">Aucune étape dans ce filtre.</li>';
+  $$("#filter-chips .chip").forEach(chip => { const on = chip.dataset.filter === state.filter; chip.classList.toggle("is-on", on); chip.setAttribute("aria-pressed", String(on)); });
+}
+
+function renderDaySwitch() {
+  const todayIso = isoDate(now());
+  $("#day-switch").innerHTML = DAYS.map((d, i) => {
+    const selected = i === state.dayIndex;
+    return '<button class="day-tab' + (d.date === todayIso ? " is-today" : "") + '" type="button" role="tab" data-day="' + i + '" aria-selected="' + selected + '" tabindex="' + (selected ? 0 : -1) +
+      '" style="--c:' + dayColor(i) + '"><strong>' + esc(d.short.charAt(0) + d.short.slice(1).toLowerCase()) + " " + esc(d.number) + "</strong><small>" + esc(d.theme) + "</small></button>";
+  }).join("");
+}
+
+function daysFromToday(d) {
+  const [y, m, dd] = d.date.split("-").map(Number), t = now();
+  return Math.round((new Date(y, m - 1, dd) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
+}
+
+function renderSummary() {
+  const d = day();
+  $("#day-title").textContent = d.name;
+  $("#day-subtitle").textContent = d.subtitle;
+  const timed = d.stops.filter(s => s.start), zones = d.stops.filter(s => s.kind === "zone").length;
+  const first = timed[0], last = [...timed].reverse().find(s => s.end || s.start);
+  const span = first && last ? formatClock(parseMinutes(first.start)) + " → " + (last.end || last.start) : "";
+  $("#day-stats").textContent = d.stops.length + " étapes · " + zones + " zone" + (zones > 1 ? "s" : "") + " de balade" + (span ? " · " + span : "");
+  const diff = daysFromToday(d);
+  const when = diff > 1 ? "dans " + diff + " jours" : diff === 1 ? "demain" : diff === 0 ? "aujourd’hui" : "terminé";
+  const button = $("#run-button");
+  button.classList.toggle("is-running", state.run.active);
+  $("#run-title").textContent = state.run.active ? "Journée en cours" : "Je lance la journée";
+  $("#run-sub").textContent = state.run.active ? (state.run.sim ? "Simulation · toucher pour arrêter" : "Toucher pour terminer") : d.name + " · " + when;
+  $("#run-icon").innerHTML = '<use href="#i-' + (state.run.active ? "stop" : "play") + '"/>';
+  button.setAttribute("aria-pressed", String(state.run.active));
+}
+
+/* -------------------------------------------------------------------------- agenda */
+
+function calendarHtml(dayIndexes, multi) {
+  const hh = multi ? 64 : 58, range = agendaRange(dayIndexes.map(i => DAYS[i].stops)), hours = range.to - range.from;
+  const todayIso = isoDate(now()), nm = nowMin();
+  const head = multi ? '<div class="cal-days" style="grid-template-columns:44px repeat(' + dayIndexes.length + ',minmax(0,1fr))"><span></span>' + dayIndexes.map(i => {
+    const d = DAYS[i];
+    return '<div class="' + (d.date === todayIso ? "is-today" : "") + '"><small>' + esc(d.short) + "</small><b>" + esc(d.number) + "</b></div>";
+  }).join("") + "</div>" : "";
+  let hoursCol = '<div class="cal-hours">';
+  for (let h = range.from; h <= range.to; h++) hoursCol += '<span style="top:' + (h - range.from) * hh + 'px">' + (h < 24 ? h + " h" : "") + "</span>";
+  hoursCol += "</div>";
+  const untimed = [];
+  const cols = dayIndexes.map(i => {
+    const d = DAYS[i], lay = layoutDayEvents(d.stops), color = dayColor(i), nums = numbering(d), status = isLiveDay(d) ? getDayStatus(d.stops, nm) : null;
+    lay.untimed.forEach(s => untimed.push({ s, color }));
+    const events = lay.blocks.map(b => {
+      const s = b.stop, top = (b.start - range.from * 60) / 60 * hh, height = Math.max(16, (b.end - b.start) / 60 * hh - 2), flag = stopFlag(s, status);
+      const cls = ["cal-event", s.kind === "zone" ? "is-zone" : "", !hasGeo(s) || !s.selected ? "is-off" : "", s.done ? "is-done" : "", flag === "current" ? "is-current" : "", state.selectedId === s.id ? "is-selected" : "", height < 34 ? "is-short" : ""].join(" ").replace(/\s+/g, " ");
+      const time = formatClock(b.start) + (b.explicitEnd ? " – " + formatClock(b.end) : "");
+      return '<button type="button" class="' + cls + '" data-act="agenda-event" data-id="' + esc(s.id) + '" data-day="' + i + '" style="--c:' + color + ";top:" + top + "px;height:" + height + "px;left:calc(" + (b.col / b.cols * 100) + "% + 2px);width:calc(" + (100 / b.cols) + '% - 4px)">' +
+        "<strong>" + esc(s.title) + "</strong><small>" + time + "</small>" + (height >= 62 && s.place ? "<small>" + esc(s.place.split(" · ")[0]) + "</small>" : "") + "</button>";
+    }).join("");
+    const nowLine = d.date === todayIso && nm >= range.from * 60 && nm <= range.to * 60 ? '<div class="cal-now" data-now style="top:' + (nm - range.from * 60) / 60 * hh + 'px"></div>' : "";
+    return '<div class="cal-col" data-col="' + i + '" style="height:' + hours * hh + 'px">' + events + nowLine + "</div>";
+  }).join("");
+  const allday = untimed.length ? '<div class="cal-allday">' + untimed.map(u => '<button type="button" class="cal-chip" data-act="agenda-event" data-id="' + esc(u.s.id) + '" data-day="' + dayIndexes[0] + '" style="--c:' + u.color + '">' + esc(u.s.title) + " · sans horaire</button>").join("") + "</div>" : "";
+  return '<div class="cal' + (multi ? " multi" : "") + '" style="--hh:' + hh + "px;--ncols:" + dayIndexes.length + '">' + head + allday +
+    '<div class="cal-body" style="--ncols:' + dayIndexes.length + '">' + hoursCol + cols + "</div></div>";
+}
+
+function renderAgendaDetail() {
+  const host = $("#agenda-detail"), d = day(), s = d.stops.find(x => x.id === state.selectedId);
+  if (!s) { host.innerHTML = '<p class="detail-hint" style="color:var(--muted);font-size:13px;padding:2px 4px">Touche une étape de l’agenda pour voir sa description.</p>'; return; }
+  const w = getDayStatus(d.stops, 0).windows.get(s.id);
+  const time = w ? formatClock(w.start) + (w.explicitEnd ? " – " + formatClock(w.end) : "") : "Sans horaire";
+  const geo = hasGeo(s);
+  host.innerHTML = '<div class="detail-card" style="--c:' + dayColor(state.dayIndex) + '"><h3>' + esc(s.title) + "</h3><p><strong>" + time + "</strong>" + (s.kind === "zone" ? " · zone de balade (" + (s.radius || 200) + " m)" : "") + "</p>" +
+    (s.place ? "<p>" + esc(s.place) + "</p>" : "") + (s.note ? "<p>" + esc(s.note) + "</p>" : "") +
+    '<div class="row">' + (geo ? '<button class="btn" type="button" data-act="focus" data-id="' + esc(s.id) + '">' + ico("pin") + "Voir sur la carte</button>" : "") +
+    '<button class="btn" type="button" data-act="done" data-id="' + esc(s.id) + '">' + ico("check") + (s.done ? "Pas encore fait" : "Fait") + "</button></div></div>";
+}
+
+function renderAgenda() {
+  const i = state.dayIndex;
+  $("#agenda-title").textContent = DAYS[i].name;
+  $("#agenda-prev").disabled = i === 0;
+  $("#agenda-next").disabled = i === DAYS.length - 1;
+  $("#agenda-day").innerHTML = calendarHtml([i], false);
+  renderAgendaDetail();
+  if ($("#agenda-dialog").open) $("#agenda-multi-body").innerHTML = calendarHtml(DAYS.map((_, k) => k), true);
+}
+
+function placeNowLines() {
+  $$(".cal-now").forEach(line => line.remove());
+  const nm = nowMin(), todayIso = isoDate(now());
+  $$(".cal").forEach(cal => {
+    const multi = cal.classList.contains("multi"), hh = multi ? 64 : 58;
+    const indexes = $$(".cal-col", cal).map(c => Number(c.dataset.col));
+    const range = agendaRange(indexes.map(i => DAYS[i].stops));
+    $$(".cal-col", cal).forEach(col => {
+      if (DAYS[Number(col.dataset.col)].date !== todayIso || nm < range.from * 60 || nm > range.to * 60) return;
+      const line = document.createElement("div");
+      line.className = "cal-now"; line.style.top = (nm - range.from * 60) / 60 * hh + "px";
+      col.appendChild(line);
+    });
+  });
+}
+
+function scrollAgendaToNow() {
+  const scroll = $("#panel-scroll"), cal = $("#agenda-day .cal-body");
+  if (!cal) return;
+  const line = $(".cal-now", cal), first = $(".cal-event", cal);
+  const target = line || first;
+  if (!target) return;
+  const delta = target.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+  scroll.scrollTop += delta - 120;
+}
+
+/* ---------------------------------------------------------------------- sélection */
+
+function selectStop(id, { fromMap = false, fromAgenda = false } = {}) {
+  const s = day().stops.find(x => x.id === id);
+  if (!s) return;
+  const same = state.selectedId === id && !fromMap && !fromAgenda;
+  state.selectedId = same ? null : id;
+  renderList(); renderMarkers(); renderAgenda();
+  if (!state.selectedId) return;
+  if (hasGeo(s)) focusOn(s.lat, s.lon, 16);
+  if (!isDesktop() && state.sheet === "peek") setSheet("half");
+  if (state.view === "agenda") $("#agenda-detail").scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  else {
+    const li = $('#stop-list [data-id="' + CSS.escape(id) + '"]');
+    if (li) li.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }
+}
+
+function focusStop(id) {
+  const s = day().stops.find(x => x.id === id) || DAYS[state.run.dayIndex].stops.find(x => x.id === id);
+  if (s && hasGeo(s)) { if (state.dayIndex !== state.run.dayIndex && state.run.active && DAYS[state.run.dayIndex].stops.includes(s)) selectDay(state.run.dayIndex); focusOn(s.lat, s.lon, 16); }
+}
+
+function toggleStopSelected(id) {
+  const s = day().stops.find(x => x.id === id);
+  if (!s || !hasGeo(s)) return;
+  s.selected = !s.selected;
+  if (!s.selected) s.done = false;
+  saveState();
+  refreshDay({ route: true });
+}
+
+function toggleDone(id) {
+  const s = day().stops.find(x => x.id === id) || DAYS[state.run.dayIndex].stops.find(x => x.id === id);
+  if (!s) return;
+  s.done = !s.done;
+  saveState();
+  state.signature = null;
+  refreshDay({ route: true });
+  tick();
+  showToast(s.done ? "Étape marquée comme faite." : "Étape remise au programme.");
+}
+
+function refreshDay({ route = false } = {}) {
+  renderSummary(); renderList(); renderAgenda(); renderMarkers(); renderNow();
+  if (route) scheduleRoute();
+}
+
+function selectDay(index) {
+  if (index === state.dayIndex) return;
+  state.dayIndex = index;
+  state.selectedId = null;
+  state.offCount = 0;
+  hideOffroute();
+  state.signature = null;
+  saveState();
+  renderAll();
+  $("#panel-scroll").scrollTop = 0;
+  if (state.view === "agenda") requestAnimationFrame(scrollAgendaToNow);
+  fitDay();
+  scheduleRoute(0);
+}
+
+/* ---------------------------------------------------------------- panneau / feuille */
+
+function measureSheet() {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;bottom:0;left:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden";
+  document.body.appendChild(probe);
+  const safe = probe.offsetHeight;
+  probe.remove();
+  const handle = $("#sheet-handle"), head = $(".panel-head");
+  const handleH = handle.offsetHeight || 26, headH = head.offsetHeight || 130;
+  SHEET.peek = Math.round(handleH + headH + safe + 4);
+  SHEET.half = Math.max(SHEET.peek + 120, Math.round(window.innerHeight * 0.56));
+  SHEET.full = Math.max(SHEET.half + 40, window.innerHeight - 64);
+}
+
+function setSheet(name) {
+  state.sheet = name;
+  document.body.dataset.sheet = name;
+  document.documentElement.style.setProperty("--sheet-h", SHEET[name] + "px");
+  const handle = $("#sheet-handle");
+  handle.setAttribute("aria-expanded", String(name !== "peek"));
+  handle.setAttribute("aria-label", name === "peek" ? "Agrandir le panneau" : name === "half" ? "Agrandir davantage le panneau" : "Réduire le panneau");
+}
+
+function bindSheetDrag() {
+  let drag = null, suppressClick = false;
+  const begin = event => {
+    if (isDesktop() || (event.pointerType === "mouse" && event.button !== 0)) return;
+    drag = { id: event.pointerId, startY: event.clientY, startX: event.clientX, startH: SHEET[state.sheet], moved: false, samples: [{ y: event.clientY, t: performance.now() }] };
   };
-})();
+  const move = event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dy = event.clientY - drag.startY, dx = event.clientX - drag.startX;
+    if (!drag.moved) {
+      if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx)) return;
+      drag.moved = true;
+      document.body.classList.add("is-dragging");
+      try { event.target.setPointerCapture(event.pointerId); } catch (error) { /* ignoré */ }
+    }
+    const h = Math.max(SHEET.peek - 30, Math.min(SHEET.full, drag.startH - dy));
+    document.documentElement.style.setProperty("--sheet-h", h + "px");
+    drag.samples.push({ y: event.clientY, t: performance.now() });
+    if (drag.samples.length > 6) drag.samples.shift();
+  };
+  const end = event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const wasDrag = drag.moved, first = drag.samples[0], last = drag.samples[drag.samples.length - 1];
+    const velocity = last.t > first.t ? (first.y - last.y) / (last.t - first.t) : 0; // px/ms, > 0 = vers le haut
+    const dy = event.clientY - drag.startY;
+    const startName = state.sheet, order = ["peek", "half", "full"];
+    drag = null;
+    if (!wasDrag) return;
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 60);
+    document.body.classList.remove("is-dragging");
+    // Position visée = hauteur actuelle + l’élan du geste ; un geste rapide change toujours de cran.
+    const fling = Math.abs(velocity) > 0.45;
+    const h = SHEET[startName] - dy + (fling ? velocity * 220 : 0);
+    let target = order.reduce((best, name) => (Math.abs(SHEET[name] - h) < Math.abs(SHEET[best] - h) ? name : best), "peek");
+    if (fling && target === startName) target = order[Math.max(0, Math.min(2, order.indexOf(startName) + (velocity > 0 ? 1 : -1)))];
+    setSheet(target);
+  };
+  $$("[data-sheet-drag]").forEach(el => {
+    el.addEventListener("pointerdown", begin);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+  });
+  document.addEventListener("click", event => { if (suppressClick) { event.stopPropagation(); event.preventDefault(); } }, true);
+  $("#sheet-handle").addEventListener("click", () => setSheet(state.sheet === "peek" ? "half" : state.sheet === "half" ? "full" : "peek"));
+}
+
+function setView(view, { scroll = true } = {}) {
+  state.view = view;
+  const agenda = view === "agenda";
+  $("#tab-itinerary").setAttribute("aria-selected", String(!agenda)); $("#tab-itinerary").tabIndex = agenda ? -1 : 0;
+  $("#tab-agenda").setAttribute("aria-selected", String(agenda)); $("#tab-agenda").tabIndex = agenda ? 0 : -1;
+  $("#view-itinerary").hidden = agenda;
+  $("#view-agenda").hidden = !agenda;
+  if (agenda) { renderAgenda(); if (scroll) requestAnimationFrame(scrollAgendaToNow); }
+  else $("#panel-scroll").scrollTop = 0;
+  if (!isDesktop() && state.sheet === "peek") setSheet("half");
+}
+
+function setPanelCollapsed(collapsed) {
+  state.panelCollapsed = collapsed;
+  document.body.classList.toggle("panel-collapsed", collapsed);
+  $("#panel-open").hidden = !collapsed;
+}
+
+/* ----------------------------------------------------------------- menu et réglages */
+
+function syncSettingsUi() {
+  $$("[data-theme-choice]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.themeChoice === state.themePref)));
+  $$("[data-mode-choice]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.modeChoice === state.mode)));
+  $("#switch-reroute").checked = state.autoReroute;
+  $("#switch-zones").checked = state.zonesVisible;
+}
+
+function setMenu(open) {
+  const menu = $("#menu"), button = $("#menu-button");
+  menu.hidden = !open;
+  button.setAttribute("aria-expanded", String(open));
+}
+
+function setMode(mode) {
+  if (!["walk", "bike", "car"].includes(mode) || mode === state.mode) return;
+  state.mode = mode;
+  saveState(); syncSettingsUi(); scheduleRoute(0);
+}
+
+/* ------------------------------------------------------------- ajout d’un arrêt */
+
+const personalGeoCache = new Map();
+let lastPersonalGeocodeAt = 0;
+
+function openStopDialog(id) {
+  const form = $("#stop-form");
+  form.reset();
+  $("#stop-form-status").textContent = "";
+  editingStopId = id || null;
+  const existing = editingStopId ? day().stops.find(s => s.id === editingStopId && s.custom) : null;
+  if (existing) {
+    form.elements.title.value = existing.title || ""; form.elements.start.value = existing.start || ""; form.elements.end.value = existing.end || "";
+    form.elements.place.value = existing.place || ""; form.elements.note.value = existing.note || "";
+  }
+  $("#stop-dialog-title").textContent = existing ? "Modifier un arrêt" : "Ajouter un arrêt";
+  $("#stop-submit").textContent = existing ? "Enregistrer les modifications" : "Enregistrer l’arrêt";
+  setMenu(false);
+  $("#stop-dialog").showModal();
+}
+
+function geocodePersonalStop(query) {
+  const key = String(query || "").trim().toLocaleLowerCase("fr");
+  if (personalGeoCache.has(key)) return Promise.resolve(personalGeoCache.get(key));
+  const pause = Math.max(0, 1100 - (Date.now() - lastPersonalGeocodeAt));
+  return new Promise(resolve => setTimeout(resolve, pause)).then(() => {
+    lastPersonalGeocodeAt = Date.now();
+    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=fr&q=" + encodeURIComponent(query);
+    const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(9000) : undefined;
+    return fetch(url, { headers: { "Accept-Language": "fr" }, signal });
+  }).then(response => {
+    if (!response.ok) throw new Error("Géolocalisation indisponible");
+    return response.json();
+  }).then(rows => {
+    let result = null;
+    if (Array.isArray(rows) && rows.length) {
+      const lat = Number(rows[0].lat), lon = Number(rows[0].lon);
+      if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) result = { lat, lon, label: rows[0].display_name || query };
+    }
+    personalGeoCache.set(key, result);
+    return result;
+  });
+}
+
+async function submitStop(event) {
+  event.preventDefault();
+  const form = $("#stop-form"), status = $("#stop-form-status"), data = new FormData(form), submit = $("#stop-submit");
+  const title = String(data.get("title") || "").trim(), place = String(data.get("place") || "").trim(), note = String(data.get("note") || "").trim();
+  const start = String(data.get("start") || "").trim(), end = String(data.get("end") || "").trim();
+  if (!title) { status.textContent = "Indique le nom de l’étape."; form.elements.title.focus(); return; }
+  if ((start && parseMinutes(start) == null) || (end && parseMinutes(end) == null)) { status.textContent = "Vérifie les horaires."; return; }
+  if (end && !start) { status.textContent = "Indique l’heure de début avant l’heure de fin."; return; }
+  if (start && end && parseMinutes(end) <= parseMinutes(start)) { status.textContent = "L’heure de fin doit être après l’heure de début."; return; }
+  const existing = editingStopId ? day().stops.find(s => s.id === editingStopId && s.custom) : null;
+  if (editingStopId && !existing) { status.textContent = "Cet arrêt n’existe plus dans le programme."; return; }
+  submit.disabled = true;
+  let geo = existing && place === existing.place && Number.isFinite(existing.lat) && Number.isFinite(existing.lon) ? { lat: existing.lat, lon: existing.lon } : null;
+  if (place && !geo) {
+    status.textContent = "Recherche de l’adresse…";
+    try { geo = await geocodePersonalStop(place); } catch (error) { status.textContent = "Adresse non localisée. L’arrêt restera à l’agenda sans point GPS."; }
+  }
+  const id = existing ? existing.id : "custom-" + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+  const updated = {
+    id, title, place, note: note || (geo ? "Étape ajoutée au programme." : "Adresse à localiser pour l’ajouter au tracé."), start, end, category: "Ajout personnel", custom: true,
+    lat: geo ? geo.lat : null, lon: geo ? geo.lon : null, selected: !!geo, done: existing ? !!existing.done : false
+  };
+  if (existing) Object.assign(existing, updated); else day().stops.push(updated);
+  sortStops(day());
+  saveState();
+  $("#stop-dialog").close();
+  form.reset(); status.textContent = ""; editingStopId = null; submit.disabled = false;
+  state.selectedId = id;
+  state.signature = null;
+  refreshDay({ route: true });
+  tick();
+  showToast(geo ? (existing ? "Arrêt modifié et localisé." : "Arrêt ajouté et localisé.") : (existing ? "Arrêt modifié ; adresse non localisée." : "Arrêt ajouté à l’agenda ; son adresse reste à localiser."));
+}
+
+function removeStop(id) {
+  const d = day(), s = d.stops.find(x => x.id === id);
+  if (!s || !s.custom) return;
+  if (!window.confirm("Supprimer l’arrêt « " + s.title + " » ?")) return;
+  d.stops = d.stops.filter(x => x.id !== id);
+  if (state.selectedId === id) state.selectedId = null;
+  saveState();
+  state.signature = null;
+  refreshDay({ route: true });
+  tick();
+  showToast("Arrêt supprimé.");
+}
+
+function exportDayCalendar() {
+  const d = day(), entries = d.stops.filter(s => s.start);
+  setMenu(false);
+  if (!entries.length) { showToast("Aucune étape avec horaire à exporter."); return; }
+  const pad = n => String(n).padStart(2, "0");
+  const escapeICS = value => String(value || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  const events = entries.map(s => {
+    const begin = d.date.replace(/-/g, "") + "T" + s.start.replace(":", "") + "00";
+    let end = s.end;
+    if (!end) { const mins = (parseMinutes(s.start) || 0) + 30; end = pad(Math.floor(mins / 60) % 24) + ":" + pad(mins % 60); }
+    const finish = d.date.replace(/-/g, "") + "T" + end.replace(":", "") + "00";
+    return "BEGIN:VEVENT\r\nUID:" + escapeICS(s.id) + "@spaniel\r\nDTSTAMP:" + stamp + "\r\nDTSTART:" + begin + "\r\nDTEND:" + finish +
+      "\r\nSUMMARY:" + escapeICS(s.title) + "\r\nLOCATION:" + escapeICS(s.place) + "\r\nDESCRIPTION:" + escapeICS(s.note) + "\r\nEND:VEVENT";
+  }).join("\r\n");
+  const blob = new Blob(["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SPANIEL//Paris itinerary//FR\r\nCALSCALE:GREGORIAN\r\n" + events + "\r\nEND:VCALENDAR"], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob), link = document.createElement("a");
+  link.href = url; link.download = "spaniel-" + d.date + ".ics";
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("Journée exportée au format .ics.");
+}
+
+/* ----------------------------------------------------------------------- événements */
+
+function onAction(event) {
+  const target = event.target.closest("[data-act]");
+  if (!target) return false;
+  const act = target.dataset.act, id = target.dataset.id;
+  if (act === "select") {
+    if (event.target.closest(".stop-actions")) return false;
+    selectStop(id);
+  } else if (act === "focus") focusStop(id);
+  else if (act === "sel") toggleStopSelected(id);
+  else if (act === "done") toggleDone(id);
+  else if (act === "edit") openStopDialog(id);
+  else if (act === "del") removeStop(id);
+  else if (act === "end-day") endDay();
+  else if (act === "sim-speed") toggleSimSpeed();
+  else if (act === "now-compact") { state.nowCompact = !state.nowCompact; renderNow(); }
+  else if (act === "agenda-event") {
+    const dayIndex = Number(target.dataset.day);
+    if ($("#agenda-dialog").open) {
+      $("#agenda-dialog").close();
+      if (dayIndex !== state.dayIndex) selectDay(dayIndex);
+      setView("agenda", { scroll: false });
+    }
+    selectStop(id, { fromAgenda: true });
+  } else return false;
+  event.preventDefault();
+  return true;
+}
+
+function bindEvents() {
+  ["#panel", "#now-card", "#agenda-dialog"].forEach(sel => $(sel).addEventListener("click", onAction));
+  $("#stop-list").addEventListener("keydown", event => {
+    if ((event.key === "Enter" || event.key === " ") && event.target.matches('.stop-card[data-act="select"]')) { event.preventDefault(); selectStop(event.target.dataset.id); }
+  });
+  $("#day-switch").addEventListener("click", event => { const b = event.target.closest("[data-day]"); if (b) selectDay(Number(b.dataset.day)); });
+  $("#day-switch").addEventListener("keydown", event => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    const next = (state.dayIndex + (event.key === "ArrowRight" ? 1 : -1) + DAYS.length) % DAYS.length;
+    selectDay(next);
+    const tab = $('#day-switch [data-day="' + next + '"]'); if (tab) tab.focus();
+  });
+  $("#run-button").addEventListener("click", startDay);
+  $("#tab-itinerary").addEventListener("click", () => setView("itinerary"));
+  $("#tab-agenda").addEventListener("click", () => setView("agenda"));
+  $("#filter-chips").addEventListener("click", event => { const chip = event.target.closest("[data-filter]"); if (chip) { state.filter = chip.dataset.filter; renderList(); } });
+  $("#add-stop").addEventListener("click", () => openStopDialog(null));
+  $("#agenda-prev").addEventListener("click", () => selectDay(Math.max(0, state.dayIndex - 1)));
+  $("#agenda-next").addEventListener("click", () => selectDay(Math.min(DAYS.length - 1, state.dayIndex + 1)));
+  $("#agenda-multi").addEventListener("click", () => { $("#agenda-multi-body").innerHTML = calendarHtml(DAYS.map((_, k) => k), true); $("#agenda-dialog").showModal(); });
+  $("#agenda-close").addEventListener("click", () => $("#agenda-dialog").close());
+  $("#agenda-dialog").addEventListener("click", event => { if (event.target === event.currentTarget) event.currentTarget.close(); });
+
+  // Carte et commandes
+  $("#zoom-in").addEventListener("click", () => state.map && state.map.zoomIn());
+  $("#zoom-out").addEventListener("click", () => state.map && state.map.zoomOut());
+  $("#fit-button").addEventListener("click", () => { state.gps.follow = false; syncGpsUi(); fitDay(); });
+  $("#locate-button").addEventListener("click", () => startGps({ follow: true }));
+  $("#recalc-button").addEventListener("click", manualRecalc);
+  $("#offroute-recalc").addEventListener("click", manualRecalc);
+  $$("#menu [data-mode-choice]").forEach(b => b.addEventListener("click", () => setMode(b.dataset.modeChoice)));
+  // Sur mobile, seule l’icône du mode actif est visible : un appui passe au mode suivant (à pied → vélo → voiture).
+  $$("#route-dock [data-mode-choice]").forEach(b => b.addEventListener("click", () => {
+    const order = ["walk", "bike", "car"];
+    if (!isDesktop() && b.dataset.modeChoice === state.mode) setMode(order[(order.indexOf(state.mode) + 1) % order.length]);
+    else setMode(b.dataset.modeChoice);
+  }));
+  $$("[data-theme-choice]").forEach(b => b.addEventListener("click", () => { state.themePref = b.dataset.themeChoice; saveState(); applyTheme(); }));
+  $("#switch-gps").addEventListener("change", event => { if (event.target.checked) startGps({ follow: true }); else stopGps(); });
+  $("#switch-reroute").addEventListener("change", event => { state.autoReroute = event.target.checked; saveState(); showToast(state.autoReroute ? "Recalcul automatique activé." : "Recalcul automatique désactivé : une alerte te proposera de recalculer."); });
+  $("#switch-zones").addEventListener("change", event => { state.zonesVisible = event.target.checked; saveState(); renderMarkers(); });
+  $("#export-day").addEventListener("click", exportDayCalendar);
+
+  // Menu
+  $("#menu-button").addEventListener("click", event => { event.stopPropagation(); setMenu($("#menu").hidden); });
+  document.addEventListener("pointerdown", event => { if (!$("#menu").hidden && !event.target.closest("#menu, #menu-button")) setMenu(false); });
+  document.addEventListener("keydown", event => { if (event.key === "Escape" && !$("#menu").hidden) { setMenu(false); $("#menu-button").focus(); } });
+  $("#panel-collapse").addEventListener("click", () => setPanelCollapsed(true));
+  $("#panel-open").addEventListener("click", () => setPanelCollapsed(false));
+
+  // Dialogues
+  $("#close-stop-dialog").addEventListener("click", () => { editingStopId = null; $("#stop-dialog").close(); });
+  $("#cancel-stop").addEventListener("click", () => { editingStopId = null; $("#stop-dialog").close(); });
+  $("#stop-form").addEventListener("submit", submitStop);
+  $("#sim-cancel").addEventListener("click", () => $("#sim-dialog").close());
+  $("#sim-form").addEventListener("submit", () => { setTimeout(startSimulation, 0); });
+
+  // Thème et environnement
+  const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  if (media && media.addEventListener) media.addEventListener("change", () => { if (state.themePref === "auto") applyTheme(); });
+  window.addEventListener("resize", () => {
+    measureSheet();
+    if (isDesktop()) document.documentElement.style.removeProperty("--sheet-h"); else setSheet(state.sheet);
+    if (state.map) state.map.invalidateSize();
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { applyTheme(); tick(); } });
+  setInterval(tick, TICK_MS);
+  setInterval(() => { if (state.themePref === "auto" && systemScheme() == null) applyTheme(); }, 60000);
+}
+
+/* ------------------------------------------------------------------------ rendu */
+
+function renderAll() {
+  renderDaySwitch(); renderSummary(); renderList(); renderAgenda(); renderMarkers(); renderNow(); renderRouteChip(); syncSettingsUi(); syncGpsUi();
+  if (!isDesktop()) { measureSheet(); setSheet(state.sheet); }
+}
+
+function boot() {
+  if (new URLSearchParams(location.search).get("from") === "sopp-agents") document.documentElement.classList.add("has-sopp-float");
+  const saved = restoreState();
+  const realIndex = DAYS.findIndex(d => d.date === isoDate(new Date()));
+  if (realIndex >= 0) state.dayIndex = realIndex;
+  state.nowCompact = !isDesktop();
+  initMap();
+  applyTheme();
+  bindEvents();
+  bindSheetDrag();
+  renderAll();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!isDesktop()) { measureSheet(); setSheet(state.sheet); } });
+  fitDay();
+  scheduleRoute(0);
+  if (saved && saved.run && saved.run.active && realIndex === saved.run.dayIndex) {
+    beginRun(realIndex, null);
+    if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name: "geolocation" }).then(p => { if (p.state === "denied") stopGps(); }).catch(() => {});
+  }
+  tick();
+  if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}), { once: true });
+  window.SPANIEL = { days: DAYS, state, startDay, recalculate: manualRecalc, locate: () => startGps({ follow: true }), selectDay };
+}
+
+boot();

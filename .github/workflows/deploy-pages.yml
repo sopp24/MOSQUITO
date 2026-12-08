@@ -21,6 +21,8 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check app.js
+          node --check data.js
+          node --check logic.js
           node --check service-worker.js
           node --check sopp-gate.js
           node --check sopp-home-float.js
