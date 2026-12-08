@@ -23,6 +23,8 @@ MOSQUITO est un compagnon de séjour pour préparer et explorer Paris. L’inter
 - **Même direction artistique que PEPPER** : noirs chauds, rose `#ed78c5`, orange `#f2a66f`, vert `#b4d58a` et cyan `#8bd9e8`, police Space Grotesk, surfaces en verre dépoli et boutons principaux en dégradé corail. Le thème clair en est la déclinaison chaude. Le logo et la disposition de l’interface ne changent pas.
 - Trajets à pied, à vélo ou en voiture (OSRM) ; en cas de panne du service, le tracé est marqué comme approximatif.
 - Ajout, modification et suppression d’étapes personnelles (adresse recherchée à la demande), export de la journée au format iCalendar (.ics).
+- **Pratique au quotidien** : « Ouvrir dans Plans » (iPhone, Mac) ou « Ouvrir dans Maps » (ailleurs) pour lancer le guidage vers une étape, « Copier l’adresse », partage du programme du jour (feuille de partage de l’iPhone, sinon presse-papiers), impression propre du programme (⌘P) et conseils affichés selon la journée.
+- **Léger** : police hébergée (22 Ko, aucun service tiers), icônes recompressées, aucune activité en arrière-plan quand l’écran est au repos, tout l’essentiel disponible hors ligne une fois chargé.
 - PWA : interface mise en cache ; fonds de carte et calcul d’itinéraire nécessitent une connexion.
 - Verrou SOPP Agents et bouton de retour au hub, avec les scripts communs.
 
@@ -46,6 +48,7 @@ Application statique : aucune compilation. Ouvrir `index.html` depuis un serveur
 - `service-worker.js` : cache de l’interface (réseau d’abord pour la page, cache puis mise à jour pour le reste).
 - `icon.svg`, `favicon.svg`, `favicon.ico` et `assets/icons/` : icônes (épagneul breton), générées à partir des SVG.
 - `basemap.js` : fonds de carte (styles MapTiler, replis, bâtiments 3D), fonctions pures et testées.
+- `assets/fonts/` : Space Grotesk (sous-ensemble latin, variable 400–700).
 - `assets/vendor/maplibre/` et `assets/vendor/dark-matter/` : MapLibre GL et le style Dark Matter embarqué (copiés de PEPPER).
 - `tests/` : tests de la logique, des fonds de carte et de la cohérence du dépôt.
 
@@ -59,7 +62,7 @@ Pour déboguer, `window.MOSQUITO` (alias `window.SPANIEL`) expose l’état, `st
 - [Dark Matter](https://github.com/openmaptiles/dark-matter-gl-style) — style sombre embarqué (licence dans `assets/vendor/dark-matter/`).
 - [Esri](https://www.esri.com/) — imagerie de repli pour le satellite.
 - [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) — recherche d’adresse à la demande.
-- [Space Grotesk et DM Sans](https://fonts.google.com/) — polices, chargées depuis Google Fonts (comme PEPPER) ; sans connexion, les polices du système prennent le relais.
+- [Space Grotesk](https://github.com/floriankarsten/space-grotesk) — police (licence SIL OFL), hébergée avec l’application dans `assets/fonts/`.
 - [OSRM](https://project-osrm.org/) et [OSM Routing](https://routing.openstreetmap.de/) — calcul des parcours.
 
 Les services publics de tuiles, de géocodage et de routage peuvent être soumis à des limites de débit et à des interruptions.

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, access } from "node:fs/promises";
+import { readFile, access, stat } from "node:fs/promises";
 import { DAYS } from "../data.js";
-import { parseMinutes } from "../logic.js";
+import { parseMinutes, dayText } from "../logic.js";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 const [source, html, css, serviceWorker] = await Promise.all([
@@ -164,7 +164,7 @@ test("la DA de PEPPER est appliquée : palette, police et dégradé corail ; le 
   for (const token of ["#090a0c", "#121417", "#ed78c5", "#f2a66f", "#b4d58a", "#8bd9e8", "#f5b47c", "#ee8f78"]) {
     assert.ok(css.includes(token), "couleur PEPPER absente : " + token);
   }
-  assert.ok(/Space Grotesk/.test(css) && /Space\+Grotesk/.test(html), "police Space Grotesk (comme PEPPER)");
+  assert.ok(/@font-face\s*{[^}]*Space Grotesk/.test(css) && html.includes("space-grotesk-latin.woff2"), "police Space Grotesk (comme PEPPER), hébergée");
   assert.ok(!css.includes("#1a73e8"), "plus de bleu Google Maps");
   assert.ok(html.includes('class="brand-icon"'), "le logo de la marque est conservé");
   assert.ok(css.includes("--panel-w: 408px"), "la largeur du panneau (disposition) est inchangée");
@@ -206,4 +206,37 @@ test("modes Carte / Calendrier, météo Open-Meteo, bouton de position et régla
   assert.ok(css.includes("overscroll-behavior: none") && css.includes("(display-mode: standalone)"), "iOS : pas de rebond, barre d’état");
   assert.ok(css.includes("var(--safe-l)") && css.includes("var(--safe-r)"), "encoche en paysage prise en compte");
   assert.ok(css.includes("@media (min-width: 1600px)"), "grands écrans Mac");
+});
+
+test("légèreté : police hébergée (aucun service tiers), icônes allégées, tout est précaché", async () => {
+  assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(html + css + source), "plus de Google Fonts");
+  assert.ok(!/DM Sans/.test(css), "plus de police de secours inutilisée");
+  assert.ok((await stat(new URL("../assets/fonts/space-grotesk-latin.woff2", import.meta.url))).size < 30000, "police < 30 Ko");
+  for (const [icon, max] of [["icon-512.png", 16000], ["icon-192.png", 8000], ["icon-maskable-512.png", 14000], ["apple-touch-icon.png", 8000]]) {
+    assert.ok((await stat(new URL("../assets/icons/" + icon, import.meta.url))).size < max, icon + " trop lourd");
+  }
+  assert.ok(serviceWorker.includes("space-grotesk-latin.woff2"), "la police est précachée (hors ligne)");
+  assert.ok(html.includes('rel="preload"') && html.includes('href="https://api.maptiler.com"'), "préchargement police + préconnexion MapTiler");
+  assert.ok(!/\bnowStopLine\b/.test(source), "code mort retiré");
+});
+
+test("utilisabilité : itinéraire dans Plans / Maps, copie d’adresse, partage, impression, conseils du jour", () => {
+  for (const feature of ["maps.apple.com", "google.com/maps/dir", "dirflg", "travelmode", 'data-act="copy"', "navigator.share", "window.print", "dayText(d)", "tip.dataset.days"]) {
+    assert.ok(source.includes(feature), "élément manquant : " + feature);
+  }
+  for (const id of ["share-day", "print-day", "export-day"]) assert.ok(html.includes('id="' + id + '"'), id);
+  assert.ok(css.includes("@media print") && css.includes(".stop-actions"), "feuille d’impression");
+  assert.ok(/data-days="sat"/.test(html) && /data-days="sun"/.test(html), "conseils rattachés à une journée");
+});
+
+test("dayText : titre puis une ligne par étape, étapes sans horaire à la fin", () => {
+  const text = dayText({ name: "Samedi 12 décembre", subtitle: "Opéra", stops: [
+    { title: "Sans heure", place: "", start: "" },
+    { title: "Petit-déjeuner", place: "35 avenue de l’Opéra", start: "10:00", end: "10:45" },
+    { title: "Spectacle", place: "", start: "21:00", end: "" }
+  ] }).split("\n");
+  assert.equal(text[0], "Samedi 12 décembre — Opéra");
+  assert.equal(text[2], "10:00–10:45 · Petit-déjeuner — 35 avenue de l’Opéra");
+  assert.equal(text[3], "21:00 · Spectacle");
+  assert.equal(text[4], "Sans horaire · Sans heure");
 });

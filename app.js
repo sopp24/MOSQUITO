@@ -3,7 +3,7 @@ import {
   parseMinutes, formatClock, formatSpan, formatIn, formatDistance, formatDuration, isoDate, minutesOfDay,
   hasPosition, haversine, projectOnLine, remainingLine, getDayStatus, layoutDayEvents, agendaRange, planRoute,
   pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M,
-  circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
+  dayText, circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
 } from "./logic.js";
 import {
   BASEMAP_CHOICES, BASEMAP_LABELS, DARK_MATTER_URL, DARK_MATTER_ICONS, BUILDINGS_LAYER_ID, resolveBasemap, maptilerStyleUrl,
@@ -52,6 +52,7 @@ function esc(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 }
 const ico = (name, extra) => '<svg class="ico' + (extra ? " " + extra : "") + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+const IS_APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isDesktop = () => window.matchMedia("(min-width: 900px), (min-width: 640px) and (max-height: 500px)").matches;
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -735,13 +736,6 @@ function travelInfo(stop) {
   return formatDistance(distance) + " · " + formatDuration(seconds) + " " + MODE_LABEL[state.mode];
 }
 
-function nowStopLine(stop, withTravel) {
-  const w = (getDayStatus(DAYS[state.run.dayIndex].stops, nowMin()).windows || new Map()).get(stop.id);
-  const when = w ? formatClock(w.start) + (w.explicitEnd ? " – " + formatClock(w.end) : "") : "";
-  const travel = withTravel ? travelInfo(stop) : "";
-  return [when, travel].filter(Boolean).join(" · ");
-}
-
 function renderNow() {
   const host = $("#now-card");
   document.body.classList.toggle("has-now", state.run.active);
@@ -1155,6 +1149,43 @@ function manualRecalc() {
 
 /* ------------------------------------------------------------- liste des étapes */
 
+/** Itinéraire vers l’étape dans l’app native : Plans (iPhone, Mac) ou Google Maps ailleurs. */
+function directionsUrl(s) {
+  const dest = s.lat.toFixed(6) + "," + s.lon.toFixed(6), mode = state.mode;
+  if (IS_APPLE) return "https://maps.apple.com/?daddr=" + dest + "&dirflg=" + (mode === "car" ? "d" : "w");
+  return "https://www.google.com/maps/dir/?api=1&destination=" + dest + "&travelmode=" + (mode === "car" ? "driving" : mode === "bike" ? "bicycling" : "walking");
+}
+function goLink(s) {
+  if (!hasGeo(s)) return "";
+  return '<a class="btn" href="' + esc(directionsUrl(s)) + '" target="_blank" rel="noopener noreferrer" data-go>' + ico("nav") + (IS_APPLE ? "Ouvrir dans Plans" : "Ouvrir dans Maps") + "</a>";
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (error) { /* repli ci-dessous */ }
+  const area = document.createElement("textarea");
+  area.value = text; area.setAttribute("readonly", ""); area.style.cssText = "position:fixed;opacity:0;top:0;left:0;font-size:16px";
+  document.body.appendChild(area); area.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
+  area.remove();
+  return ok;
+}
+
+async function copyAddress(id) {
+  const s = day().stops.find(x => x.id === id);
+  if (!s || !s.place) return;
+  showToast((await copyText(s.place)) ? "Adresse copiée." : "Copie impossible sur cet appareil.");
+}
+
+async function shareDay() {
+  const d = day(), text = dayText(d);
+  if (navigator.share) {
+    try { await navigator.share({ title: "MOSQUITO — " + d.name, text }); return; }
+    catch (error) { if (error && error.name === "AbortError") return; }
+  }
+  showToast((await copyText(text)) ? "Programme copié dans le presse-papiers." : "Partage impossible sur cet appareil.");
+}
+
 function stopCardHtml(s, ctx) {
   const { status, nums, d } = ctx, flag = stopFlag(s, status), geo = hasGeo(s), selected = state.selectedId === s.id;
   const w = (status || getDayStatus(d.stops, 0)).windows.get(s.id);
@@ -1171,7 +1202,7 @@ function stopCardHtml(s, ctx) {
   else if (!s.selected) notes.push("Hors de la carte et du trajet");
   if (s.breakBefore) notes.push("Transfert non tracé avant cette étape");
   const act = (name, label, icon, pressed) => '<button class="btn" type="button" data-act="' + name + '" data-id="' + esc(s.id) + '"' + (pressed != null ? ' aria-pressed="' + pressed + '"' : "") + ">" + ico(icon) + label + "</button>";
-  const actions = (geo ? act("focus", "Voir sur la carte", "pin") + act("sel", "Sur le trajet", "nav", String(!!s.selected)) : "") +
+  const actions = (geo ? act("focus", "Voir sur la carte", "pin") + act("sel", "Sur le trajet", "nav", String(!!s.selected)) + goLink(s) : "") +
     act("done", s.done ? "Pas encore fait" : "Fait", "check", String(!!s.done)) +
     (s.custom ? act("edit", "Modifier", "edit") + '<button class="btn danger" type="button" data-act="del" data-id="' + esc(s.id) + '">' + ico("trash") + "Supprimer</button>" : "");
   return '<li class="' + cls + '" data-id="' + esc(s.id) + '" style="--c:' + dayColor(state.dayIndex) + '">' +
@@ -1211,6 +1242,7 @@ function renderSummary() {
   const d = day();
   $("#day-title").textContent = d.name;
   $("#day-subtitle").textContent = d.subtitle;
+  $$(".tips article").forEach(tip => { tip.hidden = !!tip.dataset.days && !tip.dataset.days.split(" ").includes(d.id); });
   const timed = d.stops.filter(s => s.start), zones = d.stops.filter(s => s.kind === "zone").length;
   const first = timed[0], last = [...timed].reverse().find(s => s.end || s.start);
   const span = first && last ? formatClock(parseMinutes(first.start)) + " → " + (last.end || last.start) : "";
@@ -1264,8 +1296,9 @@ function stopDetailHtml(s, d, dayIdx) {
   return '<div class="detail-card" style="--c:' + dayColor(dayIdx) + '"><h3>' + esc(s.title) + "</h3><p><strong>" + time + "</strong>" + (s.kind === "zone" ? " · zone de balade (" + (s.radius || 200) + " m)" : "") + "</p>" +
     (s.place ? "<p>" + esc(s.place) + "</p>" : "") + (s.note ? "<p>" + esc(s.note) + "</p>" : "") +
     (hour ? '<p class="detail-wx">' + ico(hour.icon) + "<span>Prévu : " + esc(hour.label.toLowerCase()) + " · " + hour.temp + "°" + (hour.rain != null ? " · pluie " + hour.rain + " %" : "") + "</span></p>" : "") +
-    '<div class="row">' + (geo ? '<button class="btn" type="button" data-act="focus" data-id="' + esc(s.id) + '">' + ico("pin") + "Voir sur la carte</button>" : "") +
-    '<button class="btn" type="button" data-act="done" data-id="' + esc(s.id) + '">' + ico("check") + (s.done ? "Pas encore fait" : "Fait") + "</button></div></div>";
+    '<div class="row">' + (geo ? '<button class="btn" type="button" data-act="focus" data-id="' + esc(s.id) + '">' + ico("pin") + "Voir sur la carte</button>" + goLink(s) : "") +
+    '<button class="btn" type="button" data-act="done" data-id="' + esc(s.id) + '">' + ico("check") + (s.done ? "Pas encore fait" : "Fait") + "</button>" +
+    (s.place ? '<button class="btn" type="button" data-act="copy" data-id="' + esc(s.id) + '">' + ico("copy") + "Copier l’adresse</button>" : "") + "</div></div>";
 }
 
 function renderAgendaDetail() {
@@ -1893,6 +1926,7 @@ function onAction(event) {
   else if (act === "done") toggleDone(id);
   else if (act === "edit") openStopDialog(id);
   else if (act === "del") removeStop(id);
+  else if (act === "copy") copyAddress(id);
   else if (act === "end-day") endDay();
   else if (act === "nav-off") { state.navUi = false; renderNow(); applyPadding(); setSheet("half"); }
   else if (act === "nav-on") { state.navUi = true; renderNow(); }
@@ -1954,6 +1988,8 @@ function bindEvents() {
   $("#switch-reroute").addEventListener("change", event => { state.autoReroute = event.target.checked; saveState(); showToast(state.autoReroute ? "Recalcul automatique activé." : "Recalcul automatique désactivé : une alerte te proposera de recalculer."); });
   $("#switch-zones").addEventListener("change", event => { state.zonesVisible = event.target.checked; saveState(); renderMarkers(); });
   $("#export-day").addEventListener("click", exportDayCalendar);
+  $("#share-day").addEventListener("click", () => { setMenu(false); shareDay(); });
+  $("#print-day").addEventListener("click", () => { setMenu(false); setTimeout(() => window.print(), 60); });
 
   // Menu
   $("#menu-button").addEventListener("click", event => { event.stopPropagation(); setMenu($("#menu").hidden); });

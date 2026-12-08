@@ -21,9 +21,8 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+  <link rel="preload" href="./assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preconnect" href="https://api.maptiler.com" crossorigin>
   <link rel="stylesheet" href="./assets/vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="./styles.css">
   <script src="./assets/vendor/maplibre/maplibre-gl.js" defer></script>
@@ -57,6 +56,9 @@
       <symbol id="i-zone" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 3"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13M10 11v6M14 11v6"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 3.5l4 4M6 11H5v9h14v-9h-1"/></symbol>
+      <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5v-7h14v7h-2M7 14h10v6H7z"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.2A2.2 2.2 0 0 0 13.3 4H6.2A2.2 2.2 0 0 0 4 6.2v7.1a2.2 2.2 0 0 0 2.2 2.2h2.3"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
       <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
@@ -143,7 +145,9 @@
     <label class="switch-row"><span><strong>Zones de balade</strong><small>Cercles indicatifs sur la carte</small></span><input type="checkbox" role="switch" id="switch-zones" checked><i aria-hidden="true"></i></label>
     <div class="menu-actions">
       <button class="menu-item" type="button" data-g="weather"><svg class="ico"><use href="#i-w-partly"/></svg>Météo des prochaines heures</button>
+      <button class="menu-item" id="share-day" type="button"><svg class="ico"><use href="#i-share"/></svg>Partager le programme du jour</button>
       <button class="menu-item" id="export-day" type="button"><svg class="ico"><use href="#i-download"/></svg>Exporter la journée (.ics)</button>
+      <button class="menu-item" id="print-day" type="button"><svg class="ico"><use href="#i-print"/></svg>Imprimer le programme</button>
     </div>
     <p class="menu-foot">Carte © <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Trajets <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a> · Météo <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Ton programme reste sur cet appareil ; seules des coordonnées arrondies partent vers la météo et le routage.</p>
     <p class="menu-keys" aria-label="Raccourcis clavier"><kbd>M</kbd> carte · <kbd>C</kbd> calendrier · <kbd>W</kbd> météo · <kbd>L</kbd> ma position · <kbd>F</kbd> tout voir · <kbd>←</kbd><kbd>→</kbd> jour</p>
@@ -243,9 +247,9 @@
           <button class="btn btn-tonal add-stop" id="add-stop" type="button"><svg class="ico"><use href="#i-plus"/></svg>Ajouter un arrêt</button>
           <section class="tips" aria-labelledby="tips-title">
             <h2 id="tips-title">À garder en tête</h2>
-            <article><strong>Samedi soir : Noël</strong><p>Samaritaine en premier, puis Louvre, place Vendôme, Opéra et grands magasins Haussmann.</p></article>
-            <article><strong>Horaires des boutiques</strong><p>La Samaritaine ferme à 20 h. Les Galeries Lafayette et le Printemps ferment à 20 h 30 le samedi : garde une marge.</p></article>
-            <article><strong>Dimanche : Tour Eiffel</strong><p>Après le bateau-mouche, rejoins le Trocadéro pour observer le scintillement de 18 h.</p></article>
+            <article data-days="sat"><strong>Samedi soir : Noël</strong><p>Samaritaine en premier, puis Louvre, place Vendôme, Opéra et grands magasins Haussmann.</p></article>
+            <article data-days="sat"><strong>Horaires des boutiques</strong><p>La Samaritaine ferme à 20 h. Les Galeries Lafayette et le Printemps ferment à 20 h 30 le samedi : garde une marge.</p></article>
+            <article data-days="sun"><strong>Dimanche : Tour Eiffel</strong><p>Après le bateau-mouche, rejoins le Trocadéro pour observer le scintillement de 18 h.</p></article>
             <article><strong>Localisation</strong><p>Le GPS demande ton accord. Il ne sert qu’à calculer ton trajet et reste sur cet appareil.</p></article>
           </section>
         </section>

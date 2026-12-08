@@ -411,3 +411,17 @@ export function navigationBearing({ position = null, heading = null, speed = nul
   }
   return null;
 }
+
+/**
+ * Texte brut d’une journée (partage, presse-papiers) : titre, puis une ligne par étape
+ * « 10:00–10:45 · Titre — lieu ». Les étapes sans horaire sont listées à la fin.
+ */
+export function dayText(day) {
+  const lines = [day.name + " — " + day.subtitle, ""];
+  const timed = day.stops.filter(s => s.start), untimed = day.stops.filter(s => !s.start);
+  for (const s of [...timed, ...untimed]) {
+    const when = s.start ? s.start + (s.end ? "–" + s.end : "") : "Sans horaire";
+    lines.push(when + " · " + s.title + (s.place ? " — " + s.place : ""));
+  }
+  return lines.join("\n");
+}

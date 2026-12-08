@@ -1,9 +1,10 @@
-const CACHE_NAME = "mosquito-shell-v13";
+const CACHE_NAME = "mosquito-shell-v15";
 const SHELL = [
   "./", "./index.html", "./styles.css", "./app.js", "./data.js", "./logic.js", "./basemap.js",
   "./icon.svg", "./favicon.svg", "./favicon.ico", "./manifest.webmanifest",
   "./assets/icons/apple-touch-icon.png", "./assets/icons/icon-192.png", "./assets/icons/icon-512.png",
   "./sopp-gate.js", "./sopp-home-float.js",
+  "./assets/fonts/space-grotesk-latin.woff2",
   "./assets/vendor/maplibre/maplibre-gl.css",
   "./assets/vendor/maplibre/maplibre-gl.js",
   "./assets/vendor/dark-matter/style.json",

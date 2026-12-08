@@ -4,9 +4,14 @@
    ========================================================================== */
 
 /* Palette et DA de PEPPER : noirs chauds, rose #ed78c5, orange #f2a66f, vert #b4d58a, cyan #8bd9e8,
-   police Space Grotesk / DM Sans, verre dépoli et boutons dégradés corail. Le thème clair en est la déclinaison chaude. */
+   police Space Grotesk (hébergée), verre dépoli et boutons dégradés corail. Le thème clair en est la déclinaison chaude. */
+@font-face {
+  font-family: "Space Grotesk"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("./assets/fonts/space-grotesk-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 :root {
-  --font: "Space Grotesk", "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --panel-w: 408px;
   --sheet-h: 160px;
   --safe-t: env(safe-area-inset-top, 0px);
@@ -900,4 +905,21 @@ body[data-sheet="full"]:not(.nav-mode) .fabs > *, body[data-sheet="full"]:not(.n
   .now-card p, .now-card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .now-card { width: min(420px, calc(100vw - var(--panel-w) - 28px - var(--safe-l) - var(--safe-r) - 125px)); }
   .now-sim { gap: 6px; font-size: 11.5px; white-space: nowrap; }
+}
+
+/* Lien d’itinéraire (même aspect que les boutons) et impression du programme */
+a.btn { text-decoration: none; }
+@media print {
+  @page { margin: 14mm; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; color: #111 !important; }
+  .map, .brandbar, .top-tools, .panel-tab, .menu, .layers-pop, .nav-banner, .nav-card, .now-card, .offroute, .fabs, .route-dock, .toast, .calendar,
+  .weather-pop, .sheet-handle, .panel-head, .tabs, .chips, .stop-actions, .add-stop, .tips, dialog { display: none !important; }
+  .panel, .panel-body, .panel-scroll { position: static !important; display: block !important; width: auto !important; height: auto !important; max-height: none !important;
+    overflow: visible !important; transform: none !important; box-shadow: none !important; background: none !important; backdrop-filter: none !important; border: 0 !important; padding: 0 !important; }
+  .day-summary { margin-bottom: 8mm; }
+  .stop-list { display: block !important; }
+  .stop { break-inside: avoid; background: none !important; }
+  .stop-card { background: none !important; box-shadow: none !important; border: 1px solid #ccc !important; color: #111 !important; }
+  #view-agenda { display: none !important; }
+  #view-itinerary { display: block !important; }
 }
