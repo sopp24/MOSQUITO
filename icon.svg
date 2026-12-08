@@ -1,22 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-labelledby="title desc">
   <title id="title">SPANIEL — épagneul breton</title>
-  <desc id="desc">Tête stylisée d’un épagneul breton orange et blanc, accompagnée d’un repère et d’un tracé de navigation.</desc>
-  <defs>
-    <linearGradient id="coat" x1="25" y1="13" x2="95" y2="94" gradientUnits="userSpaceOnUse"><stop stop-color="#FFB07D"/><stop offset=".58" stop-color="#F17B51"/><stop offset="1" stop-color="#D95843"/></linearGradient>
-    <linearGradient id="pin" x1="18" y1="71" x2="58" y2="116" gradientUnits="userSpaceOnUse"><stop stop-color="#FF9B73"/><stop offset="1" stop-color="#EA654D"/></linearGradient>
-  </defs>
-  <rect x="3" y="3" width="122" height="122" rx="34" fill="#111A25"/>
-  <path d="M37 24C45 13 61 10 76 15C91 20 100 32 101 47C102 56 98 66 91 73C88 84 80 94 68 101L48 96C39 88 34 77 32 65C22 61 17 51 20 42C22 33 29 27 37 24Z" fill="url(#coat)"/>
-  <path d="M42 35C34 40 28 49 28 59C27 66 31 73 38 78L47 73C45 65 47 58 51 52C51 45 48 39 42 35Z" fill="#C95642"/>
-  <path d="M37 44C32 51 32 60 38 68" stroke="#F8A16F" stroke-width="2.8" stroke-linecap="round"/>
-  <path d="M68 15C78 18 86 25 90 35C95 44 94 54 88 63C84 70 78 75 69 79C67 67 63 58 61 48C59 37 61 25 68 15Z" fill="#FFF0DB"/>
-  <path d="M75 48C85 44 98 45 105 53C111 60 108 69 100 73C92 77 79 74 71 67C68 61 69 53 75 48Z" fill="#FFF0DB"/>
-  <path d="M74 71C78 83 76 91 68 101L53 98C58 88 61 79 60 70Z" fill="#FFF0DB"/>
-  <ellipse cx="79" cy="39" rx="3.3" ry="4.1" fill="#38272A"/>
-  <path d="M101 51C106 49 111 51 112 55C113 59 109 62 104 62C100 60 98 55 101 51Z" fill="#38272A"/>
-  <circle cx="87" cy="61" r="1.25" fill="#AD755C"/><circle cx="92" cy="65" r="1.1" fill="#AD755C"/><circle cx="84" cy="67" r="1.05" fill="#AD755C"/>
-  <path d="M49 103C63 110 76 113 90 108C96 106 101 102 105 97" stroke="#F9E8D4" stroke-width="4.5" stroke-linecap="round"/>
-  <circle cx="105" cy="97" r="5" fill="#68D6C3" stroke="#F9E8D4" stroke-width="2"/>
-  <path d="M20 70C10 70 8 78 8 85C8 95 20 109 25 115C30 109 42 95 42 85C42 78 36 70 25 70H20Z" fill="url(#pin)" stroke="#FFF0DB" stroke-width="2.4" stroke-linejoin="round"/>
-  <circle cx="25" cy="85" r="6.3" fill="#FFF0DB"/>
+  <desc id="desc">Tête stylisée d’un épagneul breton orange et blanc, avec un repère de carte et un tracé d’itinéraire.</desc>
+  <rect width="512" height="512" rx="112" fill="#111A25"/>
+  <g transform="translate(-6.6 14.4) scale(.385)">
+    <!-- white head, muzzle and neck -->
+    <path fill="#FBE9D5" d="M556 112C625 90 748 94 808 136C852 166 872 208 876 250C910 276 975 292 1030 304C1070 312 1100 334 1098 360C1096 388 1070 404 1050 406C1054 438 1040 476 1006 506C975 528 935 538 886 538L760 524C800 564 812 624 836 702C860 772 905 820 937 872C880 836 820 810 740 814C680 820 620 842 580 864L430 860L380 700L372 560C390 530 405 500 414 470C428 400 440 330 448 262C466 190 508 140 556 112Z"/>
+    <!-- orange shoulder patch (carries the pin) -->
+    <path fill="#FD7B58" d="M372 556C420 546 500 566 570 592C640 618 716 626 750 580C752 620 736 680 700 744C660 810 610 850 566 866C500 888 420 888 366 868C316 850 270 800 268 730C266 660 316 596 372 556Z"/>
+    <!-- orange face patch -->
+    <path fill="#FD7B58" d="M745 519C800 432 842 330 840 244C838 198 802 158 747 140C692 124 642 124 588 110C540 128 506 160 494 214C484 280 496 360 520 430C570 486 660 500 745 519Z"/>
+    <!-- short, high-set ear with feathered fringe -->
+    <path fill="#F5673F" d="M548 160C610 128 705 130 742 175C766 206 756 262 740 312C726 354 702 396 676 428C660 446 636 444 620 436C604 452 578 450 566 434C548 440 530 426 528 408C514 350 508 290 516 238C520 204 530 178 548 160Z"/>
+    <path fill="#FE9E62" d="M636 186C690 222 700 280 674 330C656 364 648 392 652 420C624 402 612 360 618 318C626 270 604 226 636 186Z"/>
+    <path fill="#FE9E62" d="M556 240C578 276 574 322 558 352C550 368 548 384 552 400C534 376 532 330 538 294C541 270 545 254 556 240Z"/>
+    <!-- ticking (mouchetures) -->
+    <g fill="#FD7B58">
+    <circle cx="915" cy="386" r="10"/><circle cx="962" cy="418" r="9"/><circle cx="915" cy="452" r="8"/><circle cx="990" cy="372" r="8"/><circle cx="1004" cy="456" r="7"/><circle cx="952" cy="486" r="6"/>
+    <circle cx="790" cy="660" r="10"/><circle cx="830" cy="716" r="9"/><circle cx="760" cy="730" r="8"/><circle cx="850" cy="790" r="8"/><circle cx="790" cy="790" r="7"/>
+    <circle cx="560" cy="520" r="9"/><circle cx="470" cy="470" r="8"/><circle cx="510" cy="548" r="7"/><circle cx="440" cy="520" r="7"/>
+    </g>
+    <!-- eye + nose -->
+    <ellipse cx="778" cy="292" rx="29" ry="35" transform="rotate(-12 778 292)" fill="#3D281F"/>
+    <circle cx="788" cy="279" r="9" fill="#FBE9D5"/>
+    <path d="M726 262C750 232 792 226 824 248" stroke="#3D281F" stroke-width="13" stroke-linecap="round" fill="none"/>
+    <path fill="#3D281F" d="M996 320C1026 305 1080 311 1092 330C1102 352 1084 392 1056 404C1030 404 998 380 994 352C992 338 992 328 996 320Z"/>
+    <path d="M1040 334C1054 330 1070 334 1074 344" stroke="#6B4636" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <!-- map pin -->
+    <path d="M470 962L368 868A141 141 0 1 1 572 868Z" fill="#FD7B58" stroke="#FBE9D5" stroke-width="24" stroke-linejoin="round"/>
+    <circle cx="470" cy="768" r="58" fill="#FBE9D5"/>
+    <!-- route trail -->
+    <path d="M505 966C600 985 690 940 780 935C850 932 905 950 910 1020" stroke="#FBE9D5" stroke-width="30" stroke-linecap="round" fill="none"/>
+    <circle cx="910" cy="1090" r="68" fill="#FBE9D5"/>
+    <circle cx="910" cy="1090" r="40" fill="#FD7B58"/>
+  </g>
 </svg>

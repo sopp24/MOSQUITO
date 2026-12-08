@@ -35,6 +35,7 @@ Application statique : aucune compilation nécessaire. Ouvrir `index.html` depui
 - `styles.css` : interface responsive et thèmes.
 - `app.js` : programme, carte, calendrier et interactions.
 - `service-worker.js` : cache de l’interface.
+- `icon.svg`, `favicon.svg`, `favicon.ico` et `assets/icons/` : icônes de l’application (épagneul breton), favicon, icône Apple et icônes du manifeste, dont une version adaptative (`icon-maskable.svg`). Les PNG et le `.ico` sont générés à partir des SVG.
 - `assets/vendor/leaflet/` : Leaflet et ses ressources.
 - `tests/spaniel.test.mjs` : contrôles de cohérence du programme.
 

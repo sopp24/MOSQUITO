@@ -80,6 +80,24 @@ test("local HTML resources and service-worker pre-cache files exist", async () =
   assert.deepEqual(missing, [], "Every local HTML and service-worker asset must exist");
 });
 
+test("manifest icons exist, have the declared size and include a maskable PNG", async () => {
+  const manifest = JSON.parse(await read("manifest.webmanifest"));
+  const prefix = manifest.scope;
+  assert.ok(manifest.icons.some(icon => icon.purpose === "maskable" && icon.type === "image/png"), "A maskable PNG icon is required");
+  assert.ok(manifest.icons.every(icon => !icon.purpose.includes(" ")), "Icons must not mix purposes");
+  for (const icon of manifest.icons) {
+    assert.ok(icon.src.startsWith(prefix), icon.src + " must live under the manifest scope");
+    const path = icon.src.slice(prefix.length);
+    const data = await readFile(new URL("../" + path, import.meta.url));
+    if (icon.type === "image/png") {
+      assert.equal(data.readUInt32BE(16) + "x" + data.readUInt32BE(20), icon.sizes, path + " has an unexpected pixel size");
+    }
+  }
+  const ico = await readFile(new URL("../favicon.ico", import.meta.url));
+  assert.equal(ico.readUInt16LE(2), 1, "favicon.ico must be an ICO file");
+  assert.ok(ico.readUInt16LE(4) >= 3, "favicon.ico should hold several sizes");
+});
+
 test("personal stops can be added, edited, removed, saved and exported", () => {
   for (const feature of ["submitPersonalStop","openPersonalStopDialog","removePersonalStop","customStops: DAYS.map","exportDayCalendar"]) {
     assert.ok(source.includes(feature), "Missing feature: " + feature);

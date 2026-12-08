@@ -1,6 +1,7 @@
-const CACHE_NAME = "spaniel-shell-v5";
+const CACHE_NAME = "spaniel-shell-v6";
 const SHELL = [
-  "./","./index.html","./styles.css","./app.js","./icon.svg","./manifest.webmanifest",
+  "./","./index.html","./styles.css","./app.js","./icon.svg","./favicon.svg","./favicon.ico","./manifest.webmanifest",
+  "./assets/icons/apple-touch-icon.png","./assets/icons/icon-192.png","./assets/icons/icon-512.png",
   "./sopp-gate.js","./sopp-home-float.js","./assets/vendor/leaflet/leaflet.css",
   "./assets/vendor/leaflet/leaflet.js",
   "./assets/vendor/leaflet/images/marker-icon.png",
