@@ -67,7 +67,7 @@
   const $ = (selector, root) => (root || document).querySelector(selector);
   const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
   const state = {
-    dayIndex: 0, mode: "walk", theme: "auto", location: null, watchId: null,
+    dayIndex: 0, mode: "walk", theme: "auto", location: null, watchId: null, gpsRequestPending:false,
     offRoute: false, offCount: 0, zonesVisible: true, recalculating: false, calcToken: 0,
     routeCoords: [], routeSegments: [], map: null, tiles: null, layers: null,
     markers: null, zones: null, routeLayer: null, userLayer: null, userMarker: null,
@@ -333,8 +333,8 @@
     const existing = editingPersonalStopId ? day().stops.find(s => s.id === editingPersonalStopId && s.custom) : null;
     if (editingPersonalStopId && !existing) { status.textContent = "Cet arrêt n’existe plus dans le programme."; return; }
     submitButton.disabled = true;
-    let geo = null;
-    if (place) {
+    let geo = existing && place === existing.place && Number.isFinite(existing.lat) && Number.isFinite(existing.lon) ? {lat:existing.lat,lon:existing.lon} : null;
+    if (place && !geo) {
       status.textContent = "Recherche de l’adresse…";
       try { geo = await geocodePersonalStop(place); }
       catch (error) { status.textContent = "Adresse non localisée. L’arrêt restera au calendrier sans point GPS."; }
@@ -695,6 +695,9 @@
   }
 
   function gpsError(error) {
+    state.gpsRequestPending = false;
+    const gpsButton = $("#location-button");
+    if (gpsButton) gpsButton.disabled = false;
     const status = $("#gps-indicator");
     status.classList.remove("is-on");
     state.location = null;
@@ -769,8 +772,15 @@
       showToast("Suivi GPS désactivé.");
       return;
     }
+    if (state.gpsRequestPending) return;
+    state.gpsRequestPending = true;
+    const gpsButton = $("#location-button");
+    gpsButton.disabled = true;
+    gpsButton.querySelector("span").textContent = "Recherche…";
     $("#gps-indicator").querySelector("span").textContent = "Demande d’autorisation…";
     navigator.geolocation.getCurrentPosition(function (position) {
+      state.gpsRequestPending = false;
+      gpsButton.disabled = false;
       handlePosition(position);
       state.watchId = navigator.geolocation.watchPosition(handlePosition,gpsError,{
         enableHighAccuracy:true,maximumAge:2500,timeout:20000
