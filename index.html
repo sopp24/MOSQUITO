@@ -9,7 +9,8 @@
   <meta name="description" content="SPANIEL, fidèle compagnon : carte interactive, calendrier et itinéraires intelligents pour ton week-end à Paris.">
   <meta name="color-scheme" content="dark light">
   <meta property="og:title" content="SPANIEL — Fidèle compagnon">
-  <meta property="og:description" content="Ton programme parisien, tes étapes et tes itinéraires sur une seule carte.">\n  <meta property="og:image" content="https://sopp24.github.io/SPANIEL/icon.svg">
+  <meta property="og:description" content="Ton programme parisien, tes étapes et tes itinéraires sur une seule carte.">
+  <meta property="og:image" content="https://sopp24.github.io/SPANIEL/icon.svg">
   <title>SPANIEL — Fidèle compagnon</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon.svg">
@@ -89,7 +90,9 @@
         </div>
       </section>
 
-      <nav class="day-tabs" id="day-tabs" aria-label="Choisir le jour"></nav>\n\n      <section class="next-stop-card" id="next-stop-card" aria-live="polite"></section>
+      <nav class="day-tabs" id="day-tabs" aria-label="Choisir le jour"></nav>
+
+      <section class="next-stop-card" id="next-stop-card" aria-live="polite"></section>
 
       <div class="mobile-controls">
         <label for="mobile-mode" class="visually-hidden">Mode de déplacement</label>
@@ -105,7 +108,7 @@
         <section class="panel map-panel" id="map-panel" aria-label="Carte interactive">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">CARTE DE PEPPER</p>
+              <p class="eyebrow">CARTE DE SPANIEL</p>
               <h3>Ton parcours</h3>
             </div>
             <div class="map-actions">
@@ -142,7 +145,11 @@
               <p class="eyebrow">VUE JOURNALIÈRE</p>
               <h3>Calendrier du jour</h3>
             </div>
-            <span class="date-chip" id="date-chip">VEN · 11 DÉC.</span>
+            <div class="calendar-actions">
+              <span class="date-chip" id="date-chip">VEN · 11 DÉC.</span>
+              <button class="small-button" id="add-stop" type="button" aria-label="Ajouter un arrêt" title="Ajouter un arrêt">＋</button>
+              <button class="small-button" id="export-day" type="button" aria-label="Exporter la journée" title="Exporter la journée au format calendrier">↥</button>
+            </div>
           </div>
           <div class="calendar-summary" id="calendar-summary"></div>
           <div class="timeline" id="timeline" aria-live="polite"></div>
@@ -173,7 +180,8 @@
     </section>
   </main>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>\n<dialog class="stop-dialog" id="stop-dialog" aria-labelledby="stop-dialog-title">
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog class="stop-dialog" id="stop-dialog" aria-labelledby="stop-dialog-title">
   <form id="stop-form" class="stop-form">
     <div class="dialog-top">
       <div><p class="eyebrow">PERSONNALISER LE PARCOURS</p><h3 id="stop-dialog-title">Ajouter un arrêt</h3></div>
