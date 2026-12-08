@@ -326,23 +326,3 @@ test("cap de navigation : le tracé déjà parcouru n’influence pas le cap", (
   const onEast = { lat: 48.865, lon: 2.343 };
   near(navigationBearing({ position: onEast, leg }), 90, 2);
 });
-
-test("transports en commun : le métro relie les étapes séparées par un transfert, pas le bateau", () => {
-  const sat = splitSegments(SAT.filter(s => s.selected), { joinBreaks: true });
-  assert.equal(sat.length, 1, "le transfert en métro est tracé par les transports en commun");
-  assert.ok(sat[0].some(s => s.id === "sat-drink") && sat[0].some(s => s.id === "sat-samaritaine"));
-  const sunday = splitSegments(SUN.filter(s => s.selected), { joinBreaks: true });
-  assert.equal(sunday.length, 2, "la croisière reste une coupure, le retour à l’hôtel est relié");
-  assert.equal(sunday[1][0].id, "sun-trocadero");
-  assert.ok(sunday[1].some(s => s.id === "sun-hotel-bags"));
-  const dinner = planRoute(FRI, { live: false, transit: true }).segments;
-  assert.equal(dinner.length, 1, "l’hôtel → dîner au théâtre est relié en transports en commun");
-  assert.equal(planRoute(FRI, { live: false }).segments.length, 2);
-});
-
-test("transports en commun : un tronçon actif existe aussi vers une étape qui suit un transfert", () => {
-  const position = { lat: 48.872, lon: 2.307, accuracy: 20 };
-  const plan = planRoute(SAT, { live: true, nowMin: at(18, 10), position, transit: true });
-  assert.equal(plan.target.id, "sat-samaritaine");
-  assert.ok(plan.leg && plan.leg.to.id === "sat-samaritaine");
-});

@@ -506,7 +506,6 @@ dialog.agenda-dialog[open] { display: flex; }
   .offroute { left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: calc(var(--sheet-h) + 76px); }
   body.has-now .offroute { bottom: calc(var(--sheet-h) + 76px); }
   .fabs { right: calc(12px + var(--safe-r)); bottom: calc(var(--sheet-h) + 12px); }
-  #layers-button, .layers-pop { display: none !important; }
   .view-group button[aria-checked="true"] { display: none; }
   .view-group { background: var(--surface); }
   .view-group button { width: 40px; height: 40px; }
@@ -525,6 +524,58 @@ dialog.agenda-dialog[open] { display: flex; }
   body.is-dragging .maplibregl-ctrl-bottom-right, body.is-dragging .maplibregl-ctrl-bottom-left { transition: none; }
   .agenda-dialog { width: 100vw !important; height: 100dvh !important; max-height: none !important; border-radius: 0 !important; }
   dialog.sheet-dialog:not(.agenda-dialog) { margin-bottom: max(12px, var(--safe-b)); }
+}
+
+/* ==========================================================================
+   Mode navigation (téléphone) : bandeau « Prochaine activité » en haut, activité en cours en bas
+   ========================================================================== */
+.nav-banner, .nav-card { display: none; }
+@media (max-width: 899.98px) {
+  body.nav-mode .nav-banner, body.nav-mode .nav-card { display: block; }
+  body.nav-mode .nav-banner[hidden], body.nav-mode .nav-card[hidden] { display: none; }
+  body.nav-mode .panel, body.nav-mode .brandbar, body.nav-mode .now-card, body.nav-mode .route-dock, body.nav-mode #fit-button { display: none !important; }
+  body.nav-mode[data-sheet="full"] .fabs, body.nav-mode[data-sheet="full"] .offroute { opacity: 1; pointer-events: auto; }
+
+  .nav-banner {
+    position: fixed; z-index: 820; left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); top: calc(10px + var(--safe-t));
+    border-radius: 20px; overflow: hidden; background: var(--grad); color: var(--on-grad); box-shadow: var(--shadow-lg);
+    border: 1px solid rgba(242, 166, 111, .55);
+  }
+  .nav-top { display: flex; align-items: center; gap: 14px; padding: 12px 8px 10px 16px; }
+  .nav-arrow { flex: 0 0 auto; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 16px; background: rgba(33, 20, 14, .14); }
+  .nav-arrow .ico { width: 36px; height: 36px; fill: currentColor; stroke: currentColor; stroke-width: 1.2; transition: transform .25s ease; }
+  .nav-arrow.is-pin .ico { width: 28px; height: 28px; fill: none; stroke-width: 2; }
+  .nav-main { min-width: 0; flex: 1; display: grid; line-height: 1.15; }
+  .nav-dist { font-size: 27px; font-weight: 700; font-style: italic; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .nav-kicker { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; opacity: .72; margin-top: 3px; }
+  .nav-name { font-size: 19px; font-weight: 700; letter-spacing: -.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .nav-menu { align-self: flex-start; color: inherit; }
+  .nav-menu:hover { background: rgba(33, 20, 14, .14); }
+  .nav-strip { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; padding: 9px 16px; background: rgba(33, 20, 14, .2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .nav-strip-place { flex: 1 0 100%; font-weight: 500; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .nav-card {
+    position: fixed; z-index: 820; left: 0; right: 0; bottom: 0; padding: 12px calc(16px + var(--safe-r)) calc(14px + var(--safe-b)) calc(16px + var(--safe-l));
+    border-radius: 22px 22px 0 0; background: var(--glass); border: 1px solid var(--line); border-bottom: 0; box-shadow: var(--shadow-lg);
+    -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); --c: var(--day-0);
+  }
+  .nav-card-top { display: flex; align-items: center; gap: 8px; }
+  .nav-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--accent-strong); }
+  :root[data-theme="dark"] .nav-badge { color: var(--accent); }
+  .nav-badge.live { color: var(--live); }
+  .nav-badge.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--live); animation: blink 1.4s ease-in-out infinite; }
+  .nav-sim { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .nav-sim strong { color: var(--ink); }
+  .nav-when { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .nav-card-top .icon-btn { margin-right: -8px; }
+  .nav-title { margin-top: 2px; font-size: 22px; font-weight: 700; line-height: 1.18; letter-spacing: -.015em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .nav-place { margin-top: 2px; font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .nav-card .progress { margin-top: 10px; }
+  .nav-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+  .nav-remaining { display: grid; line-height: 1.1; }
+  .nav-remaining strong { font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: var(--live); font-variant-numeric: tabular-nums; }
+  .nav-remaining span { font-size: 12px; color: var(--muted); }
+  .nav-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 }
 
 /* Petits écrans en hauteur réduite (téléphone en paysage) */
@@ -581,45 +632,3 @@ h1, h2, h3, .brand-copy strong, .run-label strong, .day-tab strong { font-family
 /* Repères de la carte */
 .pin span { border-color: rgba(255, 255, 255, .92); }
 :root[data-theme="dark"] .pin span { border-color: #121417; }
-
-/* ==========================================================================
-   Transports en commun : pastilles de lignes, trajets, repères de la carte
-   ========================================================================== */
-.tr-pill {
-  display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; background: var(--lc, #0055c8); color: var(--lt, #fff);
-  font-size: 12.5px; font-weight: 800; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap;
-  border-radius: 8px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bg) 55%, transparent);
-}
-.tr-pill.k-metro { border-radius: 50%; min-width: 24px; padding: 0; width: 24px; }
-.tr-pill.k-metro:is([title]) { padding: 0; }
-.tr-pill.k-rer { border-radius: 7px; }
-.tr-pill.k-tram { border-radius: 8px 8px 12px 12px; }
-.tr-pill.k-bus { border-radius: 7px; min-width: 30px; }
-.tr-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 4px; }
-.tr-chip { display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 8px; border-radius: 12px; background: var(--surface-3); color: var(--ink-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tr-chip .ico { width: 14px; height: 14px; }
-.tr-sep { color: var(--muted); font-style: normal; font-size: 13px; }
-.tr-trip { display: grid; gap: 4px; margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line)); }
-.tr-trip > .tr-chips { margin-top: 0; }
-.tr-when { font-size: 12.5px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.tr-trip.is-approx { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); font-size: 12.5px; font-weight: 600; }
-.tr-trip.is-approx .ico { width: 15px; height: 15px; margin-right: 5px; vertical-align: -3px; }
-.tr-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.tr-links a { font-weight: 700; color: var(--accent-strong); }
-.tr-steps { list-style: none; display: grid; gap: 0; margin: 4px 0 0; padding: 0; }
-.tr-step { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 6px 0; }
-.tr-step + .tr-step::before { content: ""; position: absolute; left: 14px; top: -6px; height: 12px; border-left: 2px dotted var(--line); }
-.tr-step strong { display: block; font-size: 13px; font-weight: 700; color: var(--ink); line-height: 1.25; }
-.tr-step small { display: block; font-size: 12px; color: var(--muted); line-height: 1.35; font-variant-numeric: tabular-nums; }
-.tr-step small.tr-alert { color: var(--warn); font-weight: 600; margin-top: 2px; }
-.tr-step small.tr-alert .ico { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
-.tr-dot { display: grid; place-items: center; min-height: 24px; }
-.tr-dot.walk { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); color: var(--ink-2); }
-.tr-dot.walk .ico { width: 15px; height: 15px; }
-.now-card .tr-chips { margin-top: 2px; }
-
-/* Repères de ligne sur la carte */
-.tr-mk { cursor: pointer; }
-.tr-mk.is-board .tr-pill { box-shadow: 0 0 0 2px var(--surface), 0 2px 6px rgba(0, 0, 0, .45); transform: translateZ(0); }
-.tr-mk.is-alight { width: 12px; height: 12px; }
-.tr-mk.is-alight i { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 3px solid var(--lc, #0055c8); box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }

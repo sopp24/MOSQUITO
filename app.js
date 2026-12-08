@@ -2,17 +2,13 @@ import { DAYS } from "./data.js";
 import {
   parseMinutes, formatClock, formatSpan, formatIn, formatDistance, formatDuration, isoDate, minutesOfDay,
   hasPosition, haversine, projectOnLine, remainingLine, getDayStatus, layoutDayEvents, agendaRange, planRoute,
-  pickShortestRoute, estimateRoute, routeCacheKey, computeWindows, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M,
+  pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M,
   circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
 } from "./logic.js";
 import {
   BASEMAP_CHOICES, BASEMAP_LABELS, DARK_MATTER_URL, DARK_MATTER_ICONS, BUILDINGS_LAYER_ID, resolveBasemap, maptilerStyleUrl,
   rasterFallbackStyle, fallbackStyle, findBuildingTarget, buildingLayerSpec
 } from "./basemap.js";
-import {
-  parisInstant, parisClock, transitUrl, transitCacheKey, pickItinerary, itineraryChips, estimateTransit, externalTransitLinks, mapLineColor
-} from "./transit.js";
-
 /* =========================================================================
    SPANIEL — interface : carte plein écran, itinéraire, agenda, « Je lance la journée »,
    position en direct et recalcul du chemin le plus court.
@@ -28,22 +24,22 @@ const ROUTERS = {
   bike: "https://routing.openstreetmap.de/routed-bike/route/v1/driving/",
   car: "https://routing.openstreetmap.de/routed-car/route/v1/driving/"
 };
-const MODE_LABEL = { transit: "en transports en commun", walk: "à pied", bike: "à vélo", car: "en voiture" };
-const MODE_ORDER = ["transit", "walk", "bike", "car"];
+const MODE_LABEL = { walk: "à pied", bike: "à vélo", car: "en voiture" };
+const MODE_ORDER = ["walk", "bike", "car"];
 const REROUTE_MIN_GAP_MS = 15000;
 const TICK_MS = 15000;
 const SIM_SPEEDS = [1, 60];
 
 const state = {
-  dayIndex: 0, mode: "transit", themePref: "auto", theme: "light",
+  dayIndex: 0, mode: "walk", themePref: "auto", theme: "light",
   zonesVisible: true, autoReroute: true, basemapPref: "auto", basemap: "dark", viewMode: "top",
   view: "itinerary", filter: "all", selectedId: null, sheet: "peek", panelCollapsed: false,
-  nowCompact: false,
+  nowCompact: false, navUi: true, preNavView: null, navTarget: null,
   run: { active: false, dayIndex: 0, sim: null },
   gps: { watchId: null, pending: false, position: null, follow: false, startedByRun: false, pendingManual: false, heading: null, speed: null, previous: null, trail: [] },
-  route: { token: 0, busy: false, plan: null, leg: null, segments: [], hops: new Map(), approx: false, error: false },
+  route: { token: 0, busy: false, plan: null, leg: null, segments: [], approx: false, error: false },
   offCount: 0, lastRerouteAt: 0, signature: null,
-  map: null, styleReady: false, buildings: false, markers: [], transitMarkers: [], tips: [], hoverPopup: null, userMarker: null, navBearing: null
+  map: null, styleReady: false, buildings: false, markers: [], tips: [], hoverPopup: null, userMarker: null, navBearing: null
 };
 const routeCache = new Map();
 let editingStopId = null;
@@ -85,7 +81,7 @@ function showToast(message) {
 function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      theme: state.themePref, mode: state.mode, modeV: 2, dayIndex: state.dayIndex,
+      theme: state.themePref, mode: state.mode, dayIndex: state.dayIndex,
       zones: state.zonesVisible, autoReroute: state.autoReroute, basemap: state.basemapPref, view: state.viewMode,
       run: state.run.active && !state.run.sim ? { active: true, dayIndex: state.run.dayIndex } : null,
       stops: DAYS.map(d => d.stops.map(s => ({ id: s.id, selected: s.selected, done: !!s.done }))),
@@ -99,7 +95,7 @@ function restoreState() {
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch (error) { saved = null; }
   if (!saved) return null;
   if (["auto", "dark", "light"].includes(saved.theme)) state.themePref = saved.theme;
-  if (saved.modeV === 2 && MODE_ORDER.includes(saved.mode)) state.mode = saved.mode; // avant la v2, « à pied » était le défaut : on passe aux transports une fois
+  if (MODE_ORDER.includes(saved.mode)) state.mode = saved.mode;
   if (Number.isInteger(saved.dayIndex) && saved.dayIndex >= 0 && saved.dayIndex < DAYS.length) state.dayIndex = saved.dayIndex;
   if (typeof saved.zones === "boolean") state.zonesVisible = saved.zones;
   if (BASEMAP_CHOICES.includes(saved.basemap)) state.basemapPref = saved.basemap;
@@ -202,7 +198,7 @@ function initMap() {
       styleTimer = setTimeout(escalateStyle, 300);
     }
   });
-  map.on("move", syncCompass);
+  map.on("move", () => { syncCompass(); updateNavArrow(); });
   map.on("pitchend", event => {
     if (!event.originalEvent) return;
     const nav = map.getPitch() >= 25;
@@ -323,6 +319,10 @@ function mapInsets() {
   if (isDesktop()) {
     const left = state.panelCollapsed ? 72 : 408 + 12 + 56;
     return { top: state.run.active ? 210 : 84, right: 72, bottom: 120, left };
+  }
+  if (navMode()) {
+    const banner = $("#nav-banner").getBoundingClientRect(), card = $("#nav-card");
+    return { top: Math.round(banner.bottom) + 28, right: 76, bottom: card.offsetHeight + 28, left: 20 };
   }
   const nowCard = $("#now-card");
   const nowH = nowCard && !nowCard.hidden ? nowCard.offsetHeight + 8 : 0;
@@ -556,31 +556,18 @@ function renderMarkers() {
 function drawRoute() {
   if (!state.map) return;
   const color = dayColor(state.dayIndex), live = isLiveDay(day());
-  const opacity = live ? 0.85 : 0.95;
-  const pieces = (seg, base) => {
-    const hops = seg.transit ? seg.transit.hops : null;
-    if (!hops) return [{ type: "Feature", properties: { ...base, approx: !!seg.approx }, geometry: { type: "LineString", coordinates: seg.coords.map(lonLat) } }];
-    const walks = [], rides = [];
-    hops.forEach(h => {
-      if (!h.it) { if (h.coords.length > 1) walks.push({ type: "Feature", properties: { ...base, approx: true }, geometry: { type: "LineString", coordinates: h.coords.map(lonLat) } }); return; }
-      h.it.legs.forEach(l => {
-        const feature = { type: "Feature", properties: { ...base, color: l.kind === "walk" ? base.color : mapLineColor(l.color, state.basemap === "dark"), approx: l.kind === "walk" }, geometry: { type: "LineString", coordinates: l.coords.map(lonLat) } };
-        (l.kind === "walk" ? walks : rides).push(feature);
-      });
-    });
-    return [...walks, ...rides];
-  };
-  const routeFeatures = state.route.segments.filter(seg => seg.coords.length > 1).flatMap(seg => pieces(seg, { color, opacity }));
+  const routeFeatures = state.route.segments.map(seg => ({
+    type: "Feature", properties: { color, approx: !!seg.approx, opacity: live ? 0.8 : 0.95 },
+    geometry: { type: "LineString", coordinates: seg.coords.map(lonLat) }
+  }));
   setOverlay("route", "spaniel-route", { type: "FeatureCollection", features: routeFeatures });
   const leg = state.route.leg, pos = effectivePosition();
   const legFeatures = [];
   if (leg) {
     const coords = pos && !leg.approx ? remainingLine(pos, leg.coords) : leg.coords;
-    if (leg.transit) legFeatures.push(...pieces(leg, { color: cssVar("--accent") || "#ed78c5", opacity: 1 }));
-    else legFeatures.push({ type: "Feature", properties: { approx: !!leg.approx, color: cssVar("--accent") || "#ed78c5" }, geometry: { type: "LineString", coordinates: coords.map(lonLat) } });
+    legFeatures.push({ type: "Feature", properties: { approx: !!leg.approx, color: cssVar("--accent") || "#ed78c5" }, geometry: { type: "LineString", coordinates: coords.map(lonLat) } });
   }
   setOverlay("leg", "spaniel-leg", { type: "FeatureCollection", features: legFeatures });
-  renderTransitMarkers();
 }
 
 function drawMe() {
@@ -609,61 +596,7 @@ function drawMe() {
 
 /* --------------------------------------------------------------------- itinéraire */
 
-/* ---- transports en commun (Transitous : métro, RER, bus, tram… d’Île-de-France Mobilités) */
-
-const transitCache = new Map();
-let transitActive = 0;
-const transitWaiters = [];
-/** Au plus trois requêtes en même temps : le service public est gratuit, on le ménage. */
-async function withTransitSlot(task) {
-  if (transitActive >= 3) await new Promise(resolve => transitWaiters.push(resolve));
-  transitActive++;
-  try { return await task(); } finally { transitActive--; const next = transitWaiters.shift(); if (next) next(); }
-}
-
-/** Heure de départ d’un trajet : fin prévue de l’étape de départ (jamais dans le passé le jour même). */
-function hopDeparture(dayObj, fromId) {
-  const w = fromId ? computeWindows(dayObj.stops).get(fromId) : null;
-  const current = now().getTime();
-  if (!w) return current;
-  const planned = parisInstant(dayObj.date, w.end);
-  return isLiveDay(dayObj) ? Math.max(planned, current) : planned;
-}
-
-async function transitHop(from, to, departMs, { cache = true } = {}) {
-  if (haversine(from, to) < 18) return { it: null, approx: false, coords: [[from.lat, from.lon]], distance: 0, duration: 0, departMs };
-  const key = transitCacheKey(from, to, departMs);
-  if (cache && transitCache.has(key)) return transitCache.get(key);
-  try {
-    const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(15000) : undefined;
-    const response = await withTransitSlot(() => fetch(transitUrl(from, to, departMs), { signal }));
-    if (!response.ok) throw new Error("transports_" + response.status);
-    const it = pickItinerary(await response.json(), departMs);
-    if (!it) throw new Error("aucun_trajet");
-    const hop = { it, approx: false, coords: it.coords, distance: it.distance, duration: it.duration, departMs };
-    if (cache) transitCache.set(key, hop);
-    return hop;
-  } catch (error) {
-    return { ...estimateTransit([from, to]), it: null, departMs };
-  }
-}
-
-/** Un trajet = une série de « hops » (étape → étape), chacun calculé avec les horaires réels. */
-async function fetchTransitRoute(points, { cache = true } = {}) {
-  const d = day(), pairs = [];
-  for (let i = 1; i < points.length; i++) pairs.push([points[i - 1], points[i]]);
-  const hops = await Promise.all(pairs.map(([a, b]) =>
-    transitHop(a, b, hopDeparture(d, a.id), { cache }).then(hop => ({ ...hop, fromId: a.id || null, toId: b.id || null }))));
-  const coords = [];
-  hops.forEach(h => h.coords.forEach(c => { const last = coords[coords.length - 1]; if (!last || last[0] !== c[0] || last[1] !== c[1]) coords.push(c); }));
-  return {
-    coords, distance: hops.reduce((sum, h) => sum + h.distance, 0), duration: hops.reduce((sum, h) => sum + h.duration, 0),
-    approx: hops.some(h => h.approx), transit: { hops }
-  };
-}
-
 async function fetchRoute(points, { cache = true } = {}) {
-  if (state.mode === "transit") return fetchTransitRoute(points, { cache });
   const compact = points.filter((p, i) => i === 0 || haversine(points[i - 1], p) > 18);
   if (compact.length < 2) return { coords: points.map(p => [p.lat, p.lon]), distance: 0, duration: 0, approx: false };
   const key = routeCacheKey(state.mode, compact);
@@ -700,7 +633,7 @@ function scheduleRoute(delay) {
  */
 async function calculateRoute({ reason = "plan" } = {}) {
   const token = ++state.route.token, d = day(), live = isLiveDay(d), position = effectivePosition();
-  const plan = planRoute(d.stops, { live, nowMin: nowMin(), position, withLeg: reason === "manual", transit: state.mode === "transit" });
+  const plan = planRoute(d.stops, { live, nowMin: nowMin(), position, withLeg: reason === "manual" });
   state.route.busy = true;
   setRecalcBusy(true);
   renderRouteChip();
@@ -716,22 +649,17 @@ async function calculateRoute({ reason = "plan" } = {}) {
   state.route.plan = plan;
   state.route.leg = leg ? { ...leg, toId: plan.leg.to.id, toTitle: (d.stops.find(s => s.id === plan.leg.to.id) || {}).title || "" } : null;
   state.route.segments = segments;
-  state.route.hops = new Map();
-  segments.forEach(seg => ((seg.transit && seg.transit.hops) || []).forEach(h => { if (h.toId) state.route.hops.set(h.toId, h); }));
   state.route.approx = !!(leg && leg.approx) || segments.some(s => s.approx);
   state.route.busy = false;
   state.offCount = 0;
   hideOffroute();
   setRecalcBusy(false);
-  const hopSig = state.mode + "|" + [...state.route.hops].map(([id, h]) => id + ":" + (h.it ? h.it.start : h.approx ? "~" : "-")).join(",");
-  if (hopSig !== state.route.hopSig) { state.route.hopSig = hopSig; renderList(); }
   drawRoute();
   renderRouteChip();
   renderNow();
   if (reason === "manual") {
     const fromHere = !!state.route.leg;
     showToast(state.route.approx ? "Trajet recalculé (estimation : le service d’itinéraire ne répond pas)."
-      : state.mode === "transit" ? (fromHere ? "Meilleur trajet en transports recalculé depuis ta position." : "Trajets en transports recalculés.")
       : fromHere ? "Chemin le plus court recalculé depuis ta position." : "Trajet recalculé.");
     if (fromHere) fitPoints([[plan.leg.from.lat, plan.leg.from.lon], [plan.leg.to.lat, plan.leg.to.lon]], 17);
   } else if (reason === "auto") {
@@ -752,19 +680,13 @@ function renderRouteChip() {
   const chip = $("#route-chip"), main = $("#route-main"), sub = $("#route-sub");
   const { busy, leg, segments, plan, approx } = state.route;
   chip.classList.toggle("is-approx", !!approx && !busy);
-  if (busy && !segments.length && !leg) { main.textContent = "Calcul du trajet…"; sub.textContent = state.mode === "transit" ? "Horaires des transports en commun" : "Chemin le plus court " + MODE_LABEL[state.mode]; return; }
+  if (busy && !segments.length && !leg) { main.textContent = "Calcul du trajet…"; sub.textContent = "Chemin le plus court " + MODE_LABEL[state.mode]; return; }
   const pos = effectivePosition();
   if (leg) {
     const along = pos && !leg.approx ? projectOnLine(pos, leg.coords).remaining : leg.distance;
     const distance = Math.min(leg.distance, along);
     const seconds = leg.distance ? leg.duration * (distance / leg.distance) : 0;
     if (pos && haversine(pos, plan.leg.to) <= ARRIVAL_RADIUS_M) { main.textContent = "Tu es arrivé"; sub.textContent = leg.toTitle; return; }
-    const hop = leg.transit && leg.transit.hops[0];
-    if (hop && hop.it && !leg.approx) {
-      main.textContent = formatDuration(hop.it.duration) + (hop.it.walkOnly ? " à pied" : " · départ " + parisClock(hop.it.start));
-      sub.textContent = "Vers " + leg.toTitle + (hop.it.walkOnly ? "" : " · " + hopSummary(hop));
-      return;
-    }
     main.textContent = formatDistance(distance) + " · " + formatDuration(seconds);
     sub.textContent = (leg.approx ? "Estimation · " : "") + "Vers " + leg.toTitle;
     return;
@@ -777,78 +699,8 @@ function renderRouteChip() {
   }
   const distance = segments.reduce((sum, s) => sum + s.distance, 0), seconds = segments.reduce((sum, s) => sum + s.duration, 0);
   const stopsCount = plan ? plan.remaining.length : 0;
-  if (state.mode === "transit" && !approx) {
-    const lines = [...new Set(segments.flatMap(seg => ((seg.transit && seg.transit.hops) || []).flatMap(h => (h.it ? h.it.legs.filter(l => l.kind !== "walk").map(l => l.label) : []))))];
-    main.textContent = formatDuration(seconds) + " de trajet · " + formatDistance(distance);
-    sub.textContent = stopsCount + " étape" + (stopsCount > 1 ? "s" : "") + (lines.length ? " · " + lines.slice(0, 4).join(", ") + (lines.length > 4 ? "…" : "") : " · à pied");
-    return;
-  }
   main.textContent = formatDistance(distance) + " · " + formatDuration(seconds);
   sub.textContent = approx ? "Estimation indicative · service d’itinéraire indisponible" : stopsCount + " étape" + (stopsCount > 1 ? "s" : "") + " · " + MODE_LABEL[state.mode];
-}
-
-/* ---- affichage des trajets en transports en commun */
-
-/** « Métro 2 à Couronnes · 10:09 · 1 correspondance · 27 min » */
-function hopSummary(hop) {
-  if (!hop || !hop.it) return "";
-  const it = hop.it;
-  if (it.walkOnly) return formatDuration(it.duration) + " à pied";
-  const ride = it.legs.find(l => l.kind !== "walk");
-  return [ride.label + (ride.from.name ? " à " + ride.from.name : "") + " · " + parisClock(ride.start),
-    it.transfers ? it.transfers + " correspondance" + (it.transfers > 1 ? "s" : "") : "", formatDuration(it.duration)].filter(Boolean).join(" · ");
-}
-
-function pillHtml(c) {
-  return '<span class="tr-pill k-' + esc(c.kind) + '" style="--lc:' + esc(c.color) + ";--lt:" + esc(c.textColor) + '" title="' + esc(c.label || "") + '">' + esc(c.text) + "</span>";
-}
-
-function transitChipsHtml(hop) {
-  if (!hop || !hop.it) return "";
-  return '<span class="tr-chips">' + itineraryChips(hop.it).map(c => (c.kind === "walk" ? '<span class="tr-chip">' + ico("walk") + esc(c.text) + "</span>" : pillHtml(c))).join('<i class="tr-sep" aria-hidden="true">›</i>') + "</span>";
-}
-
-/** Détail d’un trajet : à pied, ligne + direction, arrêts de montée et de descente, perturbations. */
-function transitStepsHtml(hop, toTitle) {
-  return '<ol class="tr-steps">' + hop.it.legs.map(l => {
-    if (l.kind === "walk") {
-      return '<li class="tr-step"><span class="tr-dot walk">' + ico("walk") + "</span><div><strong>À pied · " + esc(formatDuration(l.duration)) + "</strong><small>" +
-        esc(formatDistance(l.distance) + " jusqu’à " + (l.to.name || toTitle || "l’étape")) + "</small></div></li>";
-    }
-    const stops = l.stopCount > 1 ? l.stopCount + " arrêts" : "1 arrêt";
-    return '<li class="tr-step"><span class="tr-dot">' + pillHtml({ kind: l.kind, text: l.line || "•", color: l.color, textColor: l.textColor, label: l.label }) + "</span><div><strong>" +
-      esc(l.label + (l.headsign ? " → " + l.headsign : "")) + "</strong><small>" +
-      esc((l.from.name || "") + " " + parisClock(l.start) + " → " + (l.to.name || "") + " " + parisClock(l.end) + " · " + stops + (l.realTime ? " · temps réel" : "")) + "</small>" +
-      l.alerts.map(a => '<small class="tr-alert">' + ico("alert") + esc(a) + "</small>").join("") + "</div></li>";
-  }).join("") + "</ol>";
-}
-
-function hopFor(stopId) {
-  const leg = state.route.leg;
-  if (leg && leg.toId === stopId && leg.transit && leg.transit.hops[0] && leg.transit.hops[0].it) return leg.transit.hops[0];
-  return state.route.hops.get(stopId) || null;
-}
-
-/** Repères sur la carte : pastille de la ligne à la montée, petit point à la descente. */
-function renderTransitMarkers() {
-  state.transitMarkers.forEach(m => m.remove());
-  state.transitMarkers = [];
-  if (!state.map || state.mode !== "transit") return;
-  const hops = [...state.route.segments.flatMap(seg => (seg.transit && seg.transit.hops) || []), ...((state.route.leg && state.route.leg.transit && state.route.leg.transit.hops) || [])];
-  hops.forEach(h => h.it && h.it.legs.forEach(l => {
-    if (l.kind === "walk") return;
-    const add = (point, html, label, cls) => {
-      if (point.lat == null) return;
-      const el = document.createElement("div");
-      el.className = "tr-mk " + cls;
-      el.innerHTML = html;
-      el.title = label;
-      el.addEventListener("click", event => { event.stopPropagation(); showToast(label); });
-      state.transitMarkers.push(new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([point.lon, point.lat]).addTo(state.map));
-    };
-    add(l.from, pillHtml({ kind: l.kind, text: l.line || "•", color: l.color, textColor: l.textColor, label: l.label }), l.label + " · " + (l.from.name || "montée") + " · " + parisClock(l.start), "is-board");
-    add(l.to, '<i style="--lc:' + esc(l.color) + '"></i>', "Descendre à " + (l.to.name || "l’arrêt") + " · " + parisClock(l.end), "is-alight");
-  }));
 }
 
 /* ------------------------------------------------------------------ « maintenant » */
@@ -856,8 +708,6 @@ function renderTransitMarkers() {
 function travelInfo(stop) {
   const leg = state.route.leg;
   if (!leg || leg.toId !== stop.id) return "";
-  const hop = leg.transit && leg.transit.hops[0];
-  if (hop && hop.it && !leg.approx) return hopSummary(hop);
   const pos = effectivePosition();
   const distance = pos && !leg.approx ? Math.min(leg.distance, projectOnLine(pos, leg.coords).remaining) : leg.distance;
   const seconds = leg.distance ? leg.duration * (distance / leg.distance) : 0;
@@ -874,12 +724,12 @@ function nowStopLine(stop, withTravel) {
 function renderNow() {
   const host = $("#now-card");
   document.body.classList.toggle("has-now", state.run.active);
-  if (!state.run.active) { host.hidden = true; host.innerHTML = ""; return; }
+  if (!state.run.active) { host.hidden = true; host.innerHTML = ""; renderNav(null); return; }
   const rd = DAYS[state.run.dayIndex], status = getDayStatus(rd.stops, nowMin()), color = dayColor(state.run.dayIndex);
   const { phase, current, next } = status;
   const focusTarget = [current, next].find(s => s && hasGeo(s));
   const sim = state.run.sim;
-  let badge, when = "", title, place = "", note = "", progress = "", nextBlock = "", actions = "", transitRow = "";
+  let badge, when = "", title, place = "", note = "", progress = "", nextBlock = "", actions = "";
 
   if (phase === "during") {
     const w = status.windows.get(current.id);
@@ -903,12 +753,11 @@ function renderNow() {
     if (next) {
       const nw = status.windows.get(next.id), travel = travelInfo(next);
       nextBlock = '<div class="now-next now-more"><span class="now-badge">Ensuite · ' + formatClock(nw.start) + " · " + esc(formatIn(status.minutesToNext)) + "</span><strong>" + esc(next.title) + "</strong><small>" +
-        esc([next.place, travel].filter(Boolean).join(" · ")) + "</small>" + transitChipsHtml(hopFor(next.id)) + "</div>";
+        esc([next.place, travel].filter(Boolean).join(" · ")) + "</small>" + "</div>";
     } else nextBlock = '<div class="now-next now-more"><span class="now-badge">Ensuite</span><strong>Dernière étape de la journée</strong></div>';
   } else if (phase === "between" || phase === "before") {
     const travel = travelInfo(next);
     if (travel) place = [place, travel].filter(Boolean).join(" · ");
-    transitRow = transitChipsHtml(hopFor(next.id));
   }
 
   if (focusTarget) actions += '<button class="btn btn-tonal" type="button" data-act="focus" data-id="' + esc(focusTarget.id) + '">' + ico("pin") + (focusTarget === current ? "Voir ici" : "Voir la prochaine") + "</button>";
@@ -922,15 +771,130 @@ function renderNow() {
   host.className = "now-card" + (state.nowCompact ? " is-compact" : "") + (phase === "after" || phase === "empty" ? " is-empty" : "");
   host.innerHTML =
     '<div class="now-top">' + badge + '<span class="now-when">' + esc(when) + "</span>" +
+    (!isDesktop() ? '<button class="icon-btn small" type="button" data-act="nav-on" aria-label="Mode navigation" title="Mode navigation">' + ico("nav") + "</button>" : "") +
     '<button class="icon-btn small now-toggle" type="button" data-act="now-compact" aria-label="' + (state.nowCompact ? "Développer" : "Réduire") + '">' + ico(state.nowCompact ? "chev-down" : "chev-up") + "</button>" +
     '<button class="icon-btn small" type="button" data-act="end-day" aria-label="Terminer la journée" title="Terminer la journée">' + ico("x") + "</button></div>" +
-    "<h2>" + esc(title) + "</h2>" + (place ? '<p class="now-place">' + esc(place) + "</p>" : "") + transitRow +
+    "<h2>" + esc(title) + "</h2>" + (place ? '<p class="now-place">' + esc(place) + "</p>" : "") +
     progress + (note && phase !== "after" ? '<p class="now-note now-more">' + esc(note) + "</p>" : "") + nextBlock +
     (actions ? '<div class="now-actions now-more">' + actions + "</div>" : "") + simRow;
+  renderNav(status);
+}
+
+/* ------------------------------------------------- mode navigation (téléphone) */
+
+/** Téléphone + journée lancée : prochaine activité en haut, activité en cours en bas, carte en 3D. */
+const navMode = () => state.run.active && state.navUi && !isDesktop();
+
+function navArrowAngle() {
+  const pos = effectivePosition(), target = state.navTarget;
+  if (!pos || !target || !state.map) return null;
+  return (bearingDeg(pos, target) - state.map.getBearing() + 360) % 360;
+}
+
+/** La flèche du bandeau pointe vers la prochaine activité, par rapport à la direction de la carte. */
+function updateNavArrow() {
+  const arrow = $("#nav-banner .nav-arrow");
+  if (!arrow) return;
+  const angle = navArrowAngle();
+  arrow.classList.toggle("is-pin", angle == null);
+  arrow.firstElementChild.innerHTML = '<use href="#i-' + (angle == null ? "pin" : "nav-arrow") + '"/>';
+  arrow.firstElementChild.style.transform = angle == null ? "" : "rotate(" + angle.toFixed(0) + "deg)";
+}
+
+/** Distance et durée jusqu’à la prochaine activité (le long du trajet si on le connaît, sinon à vol d’oiseau). */
+function navTravel(next, status) {
+  const pos = effectivePosition(), target = hasGeo(next) ? next : null;
+  const leg = state.route.leg && state.route.leg.toId === next.id ? state.route.leg : null;
+  if (leg && pos && !leg.approx) {
+    const remaining = Math.min(leg.distance, projectOnLine(pos, leg.coords).remaining);
+    return { dist: formatDistance(remaining), extra: formatDuration(leg.distance ? leg.duration * (remaining / leg.distance) : 0) + " " + MODE_LABEL[state.mode] };
+  }
+  if (pos && target) return { dist: formatDistance(haversine(pos, target)), extra: "" };
+  return { dist: formatClock(status.windows.get(next.id).start), extra: "" };
+}
+
+/** Mise à jour légère à chaque position GPS : on ne reconstruit pas le DOM (un appui en cours ne doit pas être perdu). */
+function updateNavLive() {
+  if (!navMode() || !state.run.active) return;
+  const status = getDayStatus(DAYS[state.run.dayIndex].stops, nowMin());
+  if (!status.next) return;
+  const { dist, extra } = navTravel(status.next, status), d = $("#nav-dist"), e = $("#nav-extra");
+  if (d && d.textContent !== dist) d.textContent = dist;
+  if (e && extra && e.textContent !== extra) e.textContent = extra;
+  updateNavArrow();
+}
+
+function renderNav(status) {
+  const banner = $("#nav-banner"), card = $("#nav-card"), on = navMode() && !!status;
+  const was = document.body.classList.contains("nav-mode");
+  document.body.classList.toggle("nav-mode", on);
+  banner.hidden = card.hidden = !on;
+  if (!on) {
+    banner.innerHTML = card.innerHTML = "";
+    state.navTarget = null;
+    if (was) { setSheet(state.sheet); applyPadding(); }
+    return;
+  }
+  const { phase, current, next } = status, color = dayColor(state.run.dayIndex), sim = state.run.sim;
+  const w = stop => status.windows.get(stop.id);
+
+  // Bandeau : prochaine activité (nom, distance, heure)
+  const target = next && hasGeo(next) ? next : null;
+  state.navTarget = target ? { lat: target.lat, lon: target.lon } : null;
+  if (next) {
+    const leg = state.route.leg && state.route.leg.toId === next.id ? state.route.leg : null;
+    const { dist, extra } = navTravel(next, status);
+    const when = formatClock(w(next).start) + " · " + formatIn(status.minutesToNext);
+    banner.innerHTML =
+      '<div class="nav-top"><span class="nav-arrow" aria-hidden="true"><svg class="ico"></svg></span>' +
+      '<div class="nav-main"><span class="nav-dist" id="nav-dist">' + esc(dist) + '</span><span class="nav-kicker">Prochaine activité</span><strong class="nav-name">' + esc(next.title) + "</strong></div>" +
+      '<button class="icon-btn small nav-menu" type="button" data-act="nav-menu" aria-label="Menu" title="Menu">' + ico("menu") + "</button></div>" +
+      '<div class="nav-strip"><span>' + esc(when) + "</span>" + (extra ? '<span id="nav-extra">' + esc(extra) + "</span>" : "") + (next.place ? '<span class="nav-strip-place">' + esc(next.place) + "</span>" : "") + "</div>";
+    banner.hidden = false;
+    updateNavArrow();
+  } else {
+    banner.hidden = true;
+    banner.innerHTML = "";
+  }
+
+  // Carte du bas : activité en cours
+  let badge, until = "", title, place = "", remaining = "", remainingLabel = "", progress = "", done = "";
+  if (phase === "during") {
+    badge = '<span class="nav-badge live">Activité en cours</span>';
+    until = "jusqu’à " + formatClock(w(current).end);
+    title = current.title; place = current.place;
+    remaining = formatDuration(status.minutesToEnd * 60); remainingLabel = "restant";
+    progress = '<div class="progress" aria-hidden="true"><i style="width:' + Math.round(status.progress * 100) + '%"></i></div>';
+    done = '<button class="btn btn-primary small" type="button" data-act="done" data-id="' + esc(current.id) + '">' + ico("check") + "Terminé</button>";
+  } else if (phase === "between" || phase === "before") {
+    badge = '<span class="nav-badge">' + (phase === "before" ? "La journée commence" : "Pause") + "</span>";
+    until = formatClock(w(next).start);
+    title = phase === "before" ? "Bientôt le départ" : "Pause avant la suite";
+    place = "Prochaine activité : " + next.title;
+    remaining = formatDuration(status.minutesToNext * 60); remainingLabel = "avant la suite";
+  } else if (phase === "after") {
+    badge = '<span class="nav-badge">Journée terminée</span>';
+    title = "Belle journée !";
+    place = status.doneCount + " étape" + (status.doneCount > 1 ? "s" : "") + " cochée" + (status.doneCount > 1 ? "s" : "") + " sur " + status.total + ".";
+  } else {
+    badge = '<span class="nav-badge">Sans horaires</span>';
+    title = "Aucun horaire pour cette journée"; place = "Ajoute des heures aux étapes pour suivre ton programme.";
+  }
+  card.style.setProperty("--c", color);
+  card.innerHTML =
+    '<div class="nav-card-top">' + badge + (sim ? '<span class="nav-sim">Simulation · <strong>' + formatClock(minutesOfDay(now())) + "</strong></span>" : "") + (until ? '<span class="nav-when">' + esc(until) + "</span>" : "") +
+    '<button class="icon-btn small" type="button" data-act="end-day" aria-label="Terminer la journée" title="Terminer la journée">' + ico("x") + "</button></div>" +
+    '<h2 class="nav-title">' + esc(title) + "</h2>" + (place ? '<p class="nav-place">' + esc(place) + "</p>" : "") + progress +
+    '<div class="nav-foot">' + (remaining ? '<div class="nav-remaining"><strong>' + esc(remaining) + "</strong><span>" + esc(remainingLabel) + "</span></div>" : "<span></span>") +
+    '<div class="nav-actions">' + done +
+    (sim ? '<button class="btn btn-tonal small" type="button" data-act="sim-speed">' + (sim.speed === 1 ? "×60" : "Temps réel") + "</button>" : "") +
+    '<button class="btn btn-tonal small" type="button" data-act="nav-off">' + ico("list") + "Itinéraire</button></div></div>";
+  if (!was) { setSheet(state.sheet); applyPadding(); if (state.viewMode !== "nav") { state.preNavView = state.viewMode; setViewMode("nav"); } }
+  else { const h = card.offsetHeight + "px"; if (document.documentElement.style.getPropertyValue("--sheet-h") !== h) { document.documentElement.style.setProperty("--sheet-h", h); applyPadding(false); } }
 }
 
 function updateNowProgress() {
-  const bar = $("#now-card .progress i");
+  const bar = $("#now-card .progress i, #nav-card .progress i");
   if (!bar || !state.run.active) return;
   const status = getDayStatus(DAYS[state.run.dayIndex].stops, nowMin());
   if (status.phase === "during") bar.style.width = Math.round(status.progress * 100) + "%";
@@ -972,6 +936,8 @@ function beginRun(index, sim) {
   state.signature = null;
   document.body.classList.add("is-live");
   if (state.dayIndex !== index) { state.dayIndex = index; state.selectedId = null; }
+  state.navUi = true;
+  if (!isDesktop() && state.viewMode !== "nav") { state.preNavView = state.viewMode; state.viewMode = "nav"; }
   if (!sim) startGps({ fromRun: true, follow: state.viewMode === "nav" });
   saveState();
   renderAll();
@@ -991,8 +957,11 @@ function endDay() {
   state.signature = null;
   document.body.classList.remove("is-live");
   if (state.gps.startedByRun) stopGps();
+  const back = state.preNavView;
+  state.preNavView = null;
   saveState();
   renderAll();
+  if (back && state.viewMode !== back) setViewMode(back);
   applyPadding();
   scheduleRoute(0);
   showToast(wasSim ? "Simulation terminée." : "Journée terminée. À bientôt !");
@@ -1090,6 +1059,7 @@ function onPosition(position, first) {
   followCamera();
   if (state.route.leg) drawRoute();
   renderRouteChip();
+  updateNavLive();
   checkOffRoute_();
 }
 
@@ -1157,20 +1127,6 @@ function manualRecalc() {
 
 /* ------------------------------------------------------------- liste des étapes */
 
-/** Comment y aller : pastilles des lignes sur la fiche, détail pas à pas quand l’étape est dépliée. */
-function tripHtml(hop, stop, selected) {
-  if (!hop || (!hop.it && !hop.approx)) return ""; // même lieu : rien à parcourir
-  if (hop.approx || !hop.it) {
-    const from = state.route.plan && hop.fromId ? (day().stops.find(x => x.id === hop.fromId) || null) : null;
-    const links = from && hasGeo(from) ? externalTransitLinks(from, stop) : null;
-    return '<div class="tr-trip is-approx"><span>' + ico("alert") + "Horaires indisponibles : estimation indicative.</span>" +
-      (links && selected ? '<span class="tr-links"><a href="' + esc(links.google) + '" target="_blank" rel="noopener noreferrer">Google Maps</a><a href="' + esc(links.citymapper) + '" target="_blank" rel="noopener noreferrer">Citymapper</a><a href="' + esc(links.trafic) + '" target="_blank" rel="noopener noreferrer">Info trafic</a></span>' : "") + "</div>";
-  }
-  const it = hop.it;
-  return '<div class="tr-trip">' + transitChipsHtml(hop) + '<span class="tr-when">' + esc(it.walkOnly ? formatDuration(it.duration) + " à pied" : parisClock(it.start) + " → " + parisClock(it.end) + " · " + formatDuration(it.duration)) + "</span>" +
-    (selected && !it.walkOnly ? transitStepsHtml(hop, stop.title) : "") + "</div>";
-}
-
 function stopCardHtml(s, ctx) {
   const { status, nums, d } = ctx, flag = stopFlag(s, status), geo = hasGeo(s), selected = state.selectedId === s.id;
   const w = (status || getDayStatus(d.stops, 0)).windows.get(s.id);
@@ -1185,9 +1141,7 @@ function stopCardHtml(s, ctx) {
   const notes = [];
   if (!geo) notes.push("Position non définie · hors tracé");
   else if (!s.selected) notes.push("Hors de la carte et du trajet");
-  const hop = state.mode === "transit" && geo && s.selected ? hopFor(s.id) : null;
-  if (s.breakBefore && !(state.mode === "transit" && s.breakKind !== "boat" && geo)) notes.push("Transfert non tracé avant cette étape");
-  if (state.mode === "transit" && !geo && /métro/i.test(s.category || "")) notes.push("Le trajet détaillé en transports est indiqué à l’étape suivante");
+  if (s.breakBefore) notes.push("Transfert non tracé avant cette étape");
   const act = (name, label, icon, pressed) => '<button class="btn" type="button" data-act="' + name + '" data-id="' + esc(s.id) + '"' + (pressed != null ? ' aria-pressed="' + pressed + '"' : "") + ">" + ico(icon) + label + "</button>";
   const actions = (geo ? act("focus", "Voir sur la carte", "pin") + act("sel", "Sur le trajet", "nav", String(!!s.selected)) : "") +
     act("done", s.done ? "Pas encore fait" : "Fait", "check", String(!!s.done)) +
@@ -1199,7 +1153,7 @@ function stopCardHtml(s, ctx) {
     '<h3 class="stop-title">' + esc(s.title) + "</h3>" +
     (s.place ? '<p class="stop-place">' + ico("pin") + "<span>" + esc(s.place) + "</span></p>" : "") +
     (s.note ? '<p class="stop-note">' + esc(s.note) + "</p>" : "") +
-    (notes.length ? '<p class="stop-meta">' + esc(notes.join(" · ")) + "</p>" : "") + tripHtml(hop, s, selected) +
+    (notes.length ? '<p class="stop-meta">' + esc(notes.join(" · ")) + "</p>" : "") +
     (w && !w.explicitEnd && s.start ? "" : "") +
     '<div class="stop-actions">' + actions + "</div></div></li>";
 }
@@ -1403,7 +1357,7 @@ function measureSheet() {
 function setSheet(name) {
   state.sheet = name;
   document.body.dataset.sheet = name;
-  document.documentElement.style.setProperty("--sheet-h", SHEET[name] + "px");
+  document.documentElement.style.setProperty("--sheet-h", (navMode() ? $("#nav-card").offsetHeight : SHEET[name]) + "px");
   const handle = $("#sheet-handle");
   handle.setAttribute("aria-expanded", String(name !== "peek"));
   handle.setAttribute("aria-label", name === "peek" ? "Agrandir le panneau" : name === "half" ? "Agrandir davantage le panneau" : "Réduire le panneau");
@@ -1630,6 +1584,9 @@ function onAction(event) {
   else if (act === "edit") openStopDialog(id);
   else if (act === "del") removeStop(id);
   else if (act === "end-day") endDay();
+  else if (act === "nav-off") { state.navUi = false; renderNow(); applyPadding(); setSheet("half"); }
+  else if (act === "nav-on") { state.navUi = true; renderNow(); }
+  else if (act === "nav-menu") setMenu($("#menu").hidden);
   else if (act === "sim-speed") toggleSimSpeed();
   else if (act === "now-compact") { state.nowCompact = !state.nowCompact; renderNow(); }
   else if (act === "agenda-event") {
@@ -1646,7 +1603,7 @@ function onAction(event) {
 }
 
 function bindEvents() {
-  ["#panel", "#now-card", "#agenda-dialog"].forEach(sel => $(sel).addEventListener("click", onAction));
+  ["#panel", "#now-card", "#nav-banner", "#nav-card", "#agenda-dialog"].forEach(sel => $(sel).addEventListener("click", onAction));
   $("#stop-list").addEventListener("keydown", event => {
     if ((event.key === "Enter" || event.key === " ") && event.target.matches('.stop-card[data-act="select"]')) { event.preventDefault(); selectStop(event.target.dataset.id); }
   });
@@ -1681,7 +1638,7 @@ function bindEvents() {
   $("#recalc-button").addEventListener("click", manualRecalc);
   $("#offroute-recalc").addEventListener("click", manualRecalc);
   $$("#menu [data-mode-choice]").forEach(b => b.addEventListener("click", () => setMode(b.dataset.modeChoice)));
-  // Sur mobile, seule l’icône du mode actif est visible : un appui passe au mode suivant (transports → à pied → vélo → voiture).
+  // Sur mobile, seule l’icône du mode actif est visible : un appui passe au mode suivant (à pied → vélo → voiture).
   $$("#route-dock [data-mode-choice]").forEach(b => b.addEventListener("click", () => {
     if (!isDesktop() && b.dataset.modeChoice === state.mode) setMode(MODE_ORDER[(MODE_ORDER.indexOf(state.mode) + 1) % MODE_ORDER.length]);
     else setMode(b.dataset.modeChoice);
@@ -1716,6 +1673,7 @@ function bindEvents() {
   window.addEventListener("resize", () => {
     measureSheet();
     if (isDesktop()) document.documentElement.style.removeProperty("--sheet-h"); else setSheet(state.sheet);
+    renderNow();
     if (state.map) { state.map.resize(); applyPadding(false); }
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { applyTheme(); tick(); } });
