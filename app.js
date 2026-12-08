@@ -51,7 +51,7 @@ function esc(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 }
 const ico = (name, extra) => '<svg class="ico' + (extra ? " " + extra : "") + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
-const isDesktop = () => window.matchMedia("(min-width: 900px)").matches;
+const isDesktop = () => window.matchMedia("(min-width: 900px), (min-width: 640px) and (max-height: 500px)").matches;
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const dayColor = index => cssVar("--day-" + (index % 3)) || "#ed78c5";
@@ -317,7 +317,8 @@ function syncBuildings() {
 
 function mapInsets() {
   if (isDesktop()) {
-    const left = state.panelCollapsed ? 72 : 408 + 12 + 56;
+    const panelW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--panel-w")) || 408;
+    const left = state.panelCollapsed ? 72 : panelW + 12 + 56;
     return { top: state.run.active ? 210 : 84, right: 72, bottom: 120, left };
   }
   if (navMode()) {
@@ -540,7 +541,9 @@ function renderMarkers() {
     const marker = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -6] }).setLngLat([s.lon, s.lat]).addTo(state.map);
     state.markers.push(marker);
     if (flag === "current" || flag === "next") {
-      const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, closeOnMove: false, offset: [0, -42], className: "pin-tip", anchor: "bottom" }).setLngLat([s.lon, s.lat]).setText(s.title).addTo(state.map);
+      // L’activité en cours garde son étiquette au-dessus du repère, la suivante passe dessous : elles ne se chevauchent plus.
+      const below = flag === "next";
+      const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, closeOnMove: false, offset: below ? [0, 10] : [0, -42], className: "pin-tip", anchor: below ? "top" : "bottom" }).setLngLat([s.lon, s.lat]).setText(s.title).addTo(state.map);
       state.tips.push(tip);
     } else {
       el.addEventListener("mouseenter", () => hoverTip().setLngLat([s.lon, s.lat]).setText(s.title).addTo(state.map));

@@ -4,6 +4,7 @@ SPANIEL est un compagnon de séjour pour préparer et explorer Paris. L’interf
 
 ## Fonctions
 
+- **Responsive audité** : ordinateur (panneau flottant), tablette et téléphone en portrait (feuille basculante), téléphone en paysage (panneau compact à gauche) ; cibles tactiles ≥ 44 px, contrastes AA en clair comme en sombre.
 - **Carte plein écran** (100 % de la fenêtre) sur ordinateur comme sur mobile, avec zoom, « ajuster la vue », « ma position » et « recalculer » en boutons flottants.
 - **Même carte que PEPPER** : MapLibre GL avec les fonds MapTiler **Sombre** (Dark Matter), **Plan** et **Satellite**, plus un mode **Auto** (sombre la nuit, plan le jour). Le choix se fait depuis le bouton « Fonds de carte » ou le menu et il est mémorisé.
 - **Vue du dessus (2D) et vue 3D « navigation »** : la vue 3D incline la carte, affiche les bâtiments en relief et suit ta position en orientant la carte dans ton sens de marche (vers l’étape visée tant que le GPS n’a pas de cap). La boussole remet le nord en haut.

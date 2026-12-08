@@ -181,3 +181,12 @@ test("mode navigation (téléphone) : bandeau « Prochaine activité », carte d
   assert.ok(["auto", "dark", "plan", "satellite"].every(name => html.includes('data-basemap-choice="' + name + '"')), "fonds Auto / Sombre / Plan / Satellite");
   assert.ok(!/transit|transitous/i.test(source + html), "les transports en commun ont été retirés");
 });
+
+test("audit : le téléphone en paysage reprend la disposition bureau (mêmes seuils en CSS et en JS), cibles tactiles et contrastes", () => {
+  const query = "(min-width: 640px) and (max-height: 500px)";
+  assert.ok(source.includes('"(min-width: 900px), ' + query + '"'), "isDesktop() inclut le paysage téléphone");
+  assert.ok(css.includes("@media (min-width: 900px), " + query), "le bloc bureau inclut le paysage téléphone");
+  assert.ok(css.includes("@media (max-width: 899.98px) and (not (" + query + "))"), "le bloc mobile exclut le paysage téléphone");
+  assert.ok(/@media \(pointer: coarse\)[^{]*\{[^}]*min-height: 44px/.test(css), "cibles tactiles d’au moins 44 px");
+  assert.ok(!/\.now-next \.now-badge \{ font-size: 10\.5px/.test(css), "aucun texte sous 11 px");
+});

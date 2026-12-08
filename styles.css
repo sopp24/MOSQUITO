@@ -21,7 +21,7 @@
   --surface-3: #e8ddd5;
   --ink: #1d1618;
   --ink-2: #463b3d;
-  --muted: #7a6e6e;
+  --muted: #6b5f5f;
   --line: rgba(60, 30, 30, .13);
   --accent: #b5307d;
   --accent-ink: #ffffff;
@@ -37,10 +37,10 @@
   --warn: #8a4a12;
   --warn-bg: #fdecd6;
   --warn-line: #efbd8a;
-  --live: #d9482f;
-  --day-0: #5f8f2e;
-  --day-1: #d9761f;
-  --day-2: #1f93ad;
+  --live: #c23a22;
+  --day-0: #4d7a1f;
+  --day-1: #b05a0d;
+  --day-2: #167a91;
   --on-day: #ffffff;
   --glass: rgba(255, 250, 246, .9);
   --shadow: 0 1px 3px rgba(70, 30, 20, .22), 0 3px 12px rgba(70, 30, 20, .12);
@@ -324,7 +324,7 @@ ol, ul { list-style: none; }
 .progress { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 .progress i { display: block; height: 100%; border-radius: 3px; background: var(--c); transition: width .6s ease; }
 .now-next { display: grid; gap: 1px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); margin-top: 2px; }
-.now-next .now-badge { font-size: 10.5px; }
+.now-next .now-badge { font-size: 11px; }
 .now-next strong { font-size: 14px; line-height: 1.25; }
 .now-next small { font-size: 12px; color: var(--muted); }
 .now-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
@@ -452,7 +452,7 @@ dialog.agenda-dialog[open] { display: flex; }
 /* ==========================================================================
    Bureau : panneau flottant à gauche
    ========================================================================== */
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 640px) and (max-height: 500px) {
   .desktop-only { display: inline-grid; }
   .zoom-group.desktop-only { display: flex; }
   .brandbar { left: 12px; top: 12px; width: var(--panel-w); height: 68px; padding: 0 10px 0 16px; background: var(--surface); border-radius: var(--radius) var(--radius) 0 0; z-index: 830; }
@@ -477,10 +477,27 @@ dialog.agenda-dialog[open] { display: flex; }
   .sheet-handle { display: none !important; }
 }
 
+/* Téléphone en paysage : panneau à gauche, boutons resserrés */
+@media (min-width: 640px) and (max-height: 500px) and (max-width: 899.98px) {
+  :root { --panel-w: 330px; }
+  .brandbar { height: 56px; }
+  .panel { padding-top: 56px; }
+  .panel-head { padding-top: 4px; }
+  .fabs { gap: 8px; bottom: 12px; right: 12px; }
+  #compass-button, #fit-button { display: none; }
+  .fab-pill { height: 44px; }
+  .route-dock { bottom: 12px; padding-right: 150px; }
+  .now-card { width: min(420px, calc(100vw - var(--panel-w) - 120px)); }
+  .now-card .now-more { display: none; }
+  .day-summary h1 { font-size: 20px; }
+  .layers-pop { bottom: 12px; right: 68px; }
+  .offroute { bottom: 70px; }
+}
+
 /* ==========================================================================
    Mobile : carte plein écran + feuille basculante
    ========================================================================== */
-@media (max-width: 899.98px) {
+@media (max-width: 899.98px) and (not ((min-width: 640px) and (max-height: 500px))) {
   .brandbar { left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); top: calc(10px + var(--safe-t)); }
   .brandbar .brand { background: var(--surface); border-radius: 26px; padding: 4px 16px 4px 4px; box-shadow: var(--shadow); }
   .brand-icon { width: 38px; height: 38px; border-radius: 19px; }
@@ -530,7 +547,7 @@ dialog.agenda-dialog[open] { display: flex; }
    Mode navigation (téléphone) : bandeau « Prochaine activité » en haut, activité en cours en bas
    ========================================================================== */
 .nav-banner, .nav-card { display: none; }
-@media (max-width: 899.98px) {
+@media (max-width: 899.98px) and (not ((min-width: 640px) and (max-height: 500px))) {
   body.nav-mode .nav-banner, body.nav-mode .nav-card { display: block; }
   body.nav-mode .nav-banner[hidden], body.nav-mode .nav-card[hidden] { display: none; }
   body.nav-mode .panel, body.nav-mode .brandbar, body.nav-mode .now-card, body.nav-mode .route-dock, body.nav-mode #fit-button { display: none !important; }
@@ -579,7 +596,7 @@ dialog.agenda-dialog[open] { display: flex; }
 }
 
 /* Petits écrans en hauteur réduite (téléphone en paysage) */
-@media (max-width: 899.98px) and (max-height: 480px) {
+@media (max-width: 639.98px) and (max-height: 480px) {
   .now-card { max-width: 420px; right: auto; }
   .now-card .now-more { display: none; }
   .brand-copy { display: none; }
@@ -632,3 +649,19 @@ h1, h2, h3, .brand-copy strong, .run-label strong, .day-tab strong { font-family
 /* Repères de la carte */
 .pin span { border-color: rgba(255, 255, 255, .92); }
 :root[data-theme="dark"] .pin span { border-color: #121417; }
+
+/* ==========================================================================
+   Audit : lisibilité, cibles tactiles, menu
+   ========================================================================== */
+.menu { background: color-mix(in srgb, var(--surface) 98%, transparent); }
+.menu a { display: inline-block; padding: 7px 2px; margin: -7px 0; }
+.now-badge { font-size: 11px; }
+.cal-event { min-height: 30px; }
+@media (pointer: coarse), (max-width: 899.98px) {
+  .chip, .stop-actions .btn, .btn.small, .btn[data-act], .agenda-bar .btn { min-height: 44px; }
+  .icon-btn.small, .agenda-bar .icon-btn { width: 44px; height: 44px; }
+  .segmented button { min-height: 44px; }
+  .view-group button, .mode-icons button { min-width: 44px; min-height: 44px; }
+  .sheet-handle { height: 34px !important; }
+  .nav-actions .btn, .now-actions .btn { min-height: 44px; }
+}
