@@ -10,8 +10,8 @@ SPANIEL est un fidèle compagnon de séjour dédié à la préparation et à l�
 - Calcul des trajets via OSRM selon le profil marche, vélo ou voiture.
 - GPS activé à la demande : la position n’est jamais demandée au chargement.
 - Détection indicative d’un écart au parcours, en dehors des zones de promenade ; le recalcul reste manuel.
-- Ajout et suppression d’étapes personnelles.
-- Recherche facultative d’adresse lors de l’ajout d’un arrêt ; si la recherche échoue, l’arrêt reste au calendrier et n’est pas ajouté au tracé.
+- Ajout, modification et suppression d’étapes personnelles.
+- Recherche facultative d’adresse lors de l’ajout ou de la modification d’un arrêt ; les recherches sont limitées en fréquence et mises en cache pendant la session. Si la recherche échoue, l’arrêt reste au calendrier et n’est pas ajouté au tracé.
 - Affichage de l’étape en cours ou de la prochaine étape.
 - Export de la journée sélectionnée vers un calendrier externe au format iCalendar (.ics).
 - Thème automatique selon les préférences de l’appareil, avec choix sombre ou clair.
