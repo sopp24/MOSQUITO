@@ -1,5 +1,5 @@
 /* =========================================================================
-   Fonds de carte de SPANIEL — les mêmes que PEPPER : MapLibre GL, styles MapTiler
+   Fonds de carte de MOSQUITO — les mêmes que PEPPER : MapLibre GL, styles MapTiler
    « Sombre » (Dark Matter), « Plan » (Streets) et « Satellite » (hybride), avec un repli
    automatique (Dark Matter embarqué + OpenFreeMap, Esri, puis tuiles raster) si MapTiler ne répond pas.
    Fonctions pures : aucun accès au DOM ni à MapLibre, donc testables sous Node.

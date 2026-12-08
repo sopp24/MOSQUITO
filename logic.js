@@ -1,5 +1,5 @@
 /*
- * Logique pure de SPANIEL : aucune dépendance au DOM, à Leaflet ni au réseau.
+ * Logique pure de MOSQUITO : aucune dépendance au DOM, à Leaflet ni au réseau.
  * Tout ce qui décide « où en est-on ? », « quel trajet tracer ? » et « suis-je sorti du parcours ? »
  * vit ici pour pouvoir être testé avec `node --test`.
  */

@@ -1,6 +1,6 @@
-# SPANIEL — Fidèle compagnon
+# MOSQUITO — Fidèle compagnon
 
-SPANIEL est un compagnon de séjour pour préparer et explorer Paris. L’interface s’inspire de Google Maps : **la carte occupe tout l’écran** et tout le reste s’organise autour d’elle — un panneau flottant sur ordinateur, une feuille coulissante en bas sur téléphone.
+MOSQUITO est un compagnon de séjour pour préparer et explorer Paris. L’interface s’inspire de Google Maps : **la carte occupe tout l’écran** et tout le reste s’organise autour d’elle — un panneau flottant sur ordinateur, une feuille coulissante en bas sur téléphone.
 
 ## Fonctions
 
@@ -49,7 +49,7 @@ Application statique : aucune compilation. Ouvrir `index.html` depuis un serveur
 - `assets/vendor/maplibre/` et `assets/vendor/dark-matter/` : MapLibre GL et le style Dark Matter embarqué (copiés de PEPPER).
 - `tests/` : tests de la logique, des fonds de carte et de la cohérence du dépôt.
 
-Pour déboguer, `window.SPANIEL` expose l’état, `startDay()`, `recalculate()`, `selectDay()`, `setViewMode("top"|"nav")` et `setBasemap("auto"|"dark"|"plan"|"satellite")`.
+Pour déboguer, `window.MOSQUITO` (alias `window.SPANIEL`) expose l’état, `startDay()`, `recalculate()`, `selectDay()`, `setViewMode("top"|"nav")` et `setBasemap("auto"|"dark"|"plan"|"satellite")`.
 
 ## Cartographie et attribution
 

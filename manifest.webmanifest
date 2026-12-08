@@ -1,7 +1,7 @@
 {
   "id": "/SPANIEL/",
-  "name": "SPANIEL — Fidèle compagnon",
-  "short_name": "SPANIEL",
+  "name": "MOSQUITO — Fidèle compagnon",
+  "short_name": "MOSQUITO",
   "description": "Fidèle compagnon pour explorer Paris : itinéraires, carte interactive et calendrier.",
   "lang": "fr-FR",
   "start_url": "/SPANIEL/?from=sopp-agents",

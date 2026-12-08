@@ -10,7 +10,7 @@ import {
   rasterFallbackStyle, fallbackStyle, findBuildingTarget, buildingLayerSpec
 } from "./basemap.js";
 /* =========================================================================
-   SPANIEL — interface : carte plein écran, itinéraire, agenda, « Je lance la journée »,
+   MOSQUITO — interface : carte plein écran, itinéraire, agenda, « Je lance la journée »,
    position en direct et recalcul du chemin le plus court.
    Les décisions (activité en cours, plan de trajet, sortie de parcours…) vivent dans logic.js.
    ========================================================================= */
@@ -270,7 +270,7 @@ function firstSymbolId() {
   return symbol ? symbol.id : undefined;
 }
 
-/** Ajoute (ou rajoute après un changement de style) les couches propres à SPANIEL. */
+/** Ajoute (ou rajoute après un changement de style) les couches propres à MOSQUITO. */
 function onStyleLoad() {
   const map = state.map;
   if (!map) return;
@@ -296,7 +296,7 @@ function onStyleLoad() {
     map.addSource("spaniel-accuracy", { type: "geojson", data: overlay.accuracy });
     map.addLayer({ id: "spaniel-accuracy-fill", type: "fill", source: "spaniel-accuracy", paint: { "fill-color": "#ed78c5", "fill-opacity": 0.14 } }, before);
   } catch (error) {
-    console.error("SPANIEL carte :", error);
+    console.error("MOSQUITO carte :", error);
   }
   syncBuildings();
 }
@@ -970,7 +970,7 @@ function beginRun(index, sim) {
   if (state.viewMode === "nav") setViewMode("nav");
   else if (target) focusOn(target.lat, target.lon, 15.5); else fitDay();
   if (state.sheet !== "peek" && !isDesktop()) setSheet("peek");
-  showToast(sim ? "Simulation lancée : " + DAYS[index].name + "." : "Bonne journée ! SPANIEL suit ton programme.");
+  showToast(sim ? "Simulation lancée : " + DAYS[index].name + "." : "Bonne journée ! MOSQUITO suit ton programme.");
 }
 
 function endDay() {
@@ -1594,12 +1594,12 @@ function exportDayCalendar() {
     let end = s.end;
     if (!end) { const mins = (parseMinutes(s.start) || 0) + 30; end = pad(Math.floor(mins / 60) % 24) + ":" + pad(mins % 60); }
     const finish = d.date.replace(/-/g, "") + "T" + end.replace(":", "") + "00";
-    return "BEGIN:VEVENT\r\nUID:" + escapeICS(s.id) + "@spaniel\r\nDTSTAMP:" + stamp + "\r\nDTSTART:" + begin + "\r\nDTEND:" + finish +
+    return "BEGIN:VEVENT\r\nUID:" + escapeICS(s.id) + "@mosquito\r\nDTSTAMP:" + stamp + "\r\nDTSTART:" + begin + "\r\nDTEND:" + finish +
       "\r\nSUMMARY:" + escapeICS(s.title) + "\r\nLOCATION:" + escapeICS(s.place) + "\r\nDESCRIPTION:" + escapeICS(s.note) + "\r\nEND:VEVENT";
   }).join("\r\n");
-  const blob = new Blob(["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SPANIEL//Paris itinerary//FR\r\nCALSCALE:GREGORIAN\r\n" + events + "\r\nEND:VCALENDAR"], { type: "text/calendar;charset=utf-8" });
+  const blob = new Blob(["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MOSQUITO//Paris itinerary//FR\r\nCALSCALE:GREGORIAN\r\n" + events + "\r\nEND:VCALENDAR"], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob), link = document.createElement("a");
-  link.href = url; link.download = "spaniel-" + d.date + ".ics";
+  link.href = url; link.download = "mosquito-" + d.date + ".ics";
   document.body.appendChild(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast("Journée exportée au format .ics.");
@@ -2023,7 +2023,7 @@ function boot() {
   setInterval(() => { if (document.visibilityState === "visible") fetchWeather(); }, WX_TTL_MS);
   if (state.appView === "calendar") requestAnimationFrame(scrollCalendarToNow);
   if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}), { once: true });
-  window.SPANIEL = { days: DAYS, state, startDay, recalculate: manualRecalc, locate: () => startGps({ follow: true }), selectDay, setViewMode, setBasemap: setBasemapPref, setAppView, wx, fetchWeather, openWeather: () => setWeatherOpen(true) };
+  window.MOSQUITO = window.SPANIEL = { days: DAYS, state, startDay, recalculate: manualRecalc, locate: () => startGps({ follow: true }), selectDay, setViewMode, setBasemap: setBasemapPref, setAppView, wx, fetchWeather, openWeather: () => setWeatherOpen(true) };
 }
 
 boot();

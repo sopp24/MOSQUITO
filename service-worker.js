@@ -1,4 +1,4 @@
-const CACHE_NAME = "spaniel-shell-v12";
+const CACHE_NAME = "mosquito-shell-v13";
 const SHELL = [
   "./", "./index.html", "./styles.css", "./app.js", "./data.js", "./logic.js", "./basemap.js",
   "./icon.svg", "./favicon.svg", "./favicon.ico", "./manifest.webmanifest",
@@ -18,7 +18,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key.startsWith("spaniel-") && key !== CACHE_NAME).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => (key.startsWith("spaniel-") || key.startsWith("mosquito-")) && key !== CACHE_NAME).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
