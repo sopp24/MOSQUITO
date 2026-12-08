@@ -267,18 +267,30 @@
       '</small></div><button type="button" class="small-button" data-next-focus="' + escapeHtml(target.id) + '" aria-label="Afficher cette étape sur la carte">Voir</button>';
   }
 
+  const personalGeoCache = new Map();
+  let lastPersonalGeocodeAt = 0;
   function geocodePersonalStop(query) {
-    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=fr&q=" + encodeURIComponent(query);
-    return fetch(url, {
-      headers: { "Accept-Language": "fr" },
-      signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined
+    const key = String(query || "").trim().toLocaleLowerCase("fr");
+    if (personalGeoCache.has(key)) return Promise.resolve(personalGeoCache.get(key));
+    const pause = Math.max(0,1100 - (Date.now() - lastPersonalGeocodeAt));
+    return new Promise(resolve => window.setTimeout(resolve,pause)).then(() => {
+      lastPersonalGeocodeAt = Date.now();
+      const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=fr&q=" + encodeURIComponent(query);
+      const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(9000) : undefined;
+      return fetch(url, { headers:{ "Accept-Language":"fr" }, signal });
     }).then(response => {
       if (!response.ok) throw new Error("Géolocalisation indisponible");
       return response.json();
     }).then(rows => {
-      if (!Array.isArray(rows) || !rows.length) return null;
-      const lat = Number(rows[0].lat), lon = Number(rows[0].lon);
-      return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon, label: rows[0].display_name || query } : null;
+      let result = null;
+      if (Array.isArray(rows) && rows.length) {
+        const lat = Number(rows[0].lat), lon = Number(rows[0].lon);
+        if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180) {
+          result = { lat, lon, label: rows[0].display_name || query };
+        }
+      }
+      personalGeoCache.set(key,result);
+      return result;
     });
   }
 
@@ -405,7 +417,7 @@
     const coords = compact.map(p => Number(p.lon).toFixed(6) + "," + Number(p.lat).toFixed(6)).join(";");
     const url = base + coords + "?overview=full&geometries=geojson&steps=false&alternatives=false";
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(11000) : undefined });
+      const response = await fetch(url, { signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(11000) : undefined });
       if (!response.ok) throw new Error("routing_http_" + response.status);
       const data = await response.json();
       const route = data && data.code === "Ok" && data.routes && data.routes[0];
