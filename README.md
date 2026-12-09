@@ -71,6 +71,6 @@ Les services publics de tuiles, de géocodage et de routage peuvent être soumis
 
 Le workflow GitHub Actions publie le dépôt sur GitHub Pages à chaque mise à jour de `main`. Lors de la première publication, vérifier dans **Settings → Pages** que la source est configurée sur **GitHub Actions**.
 
-Application : https://sopp24.github.io/SPANIEL/
+Application : https://sopp24.github.io/MOSQUITO/
 
 Retour au hub : https://sopp24.github.io/SOPP-agents/
