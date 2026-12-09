@@ -240,3 +240,22 @@ test("dayText : titre puis une ligne par étape, étapes sans horaire à la fin"
   assert.equal(text[3], "21:00 · Spectacle");
   assert.equal(text[4], "Sans horaire · Sans heure");
 });
+
+test("audit (fond) : heure de Paris, GPS sans course, focus clavier, confirmation de fin de journée, .ics à fuseau, cache cohérent", () => {
+  assert.ok(/wallClockIn\(\)/.test(source) && !/isoDate\(new Date\(\)\)/.test(source), "l’horloge de l’application suit Paris, pas l’appareil");
+  for (const feature of ["gpsGen", "current = () => gen === gpsGen", "smartHost", "onGroupArrows", "requestEndDay", "Touche encore pour terminer", "BEGIN:VTIMEZONE", "TZID=Europe/Paris", "Array.isArray(saved.stops[di])", "geoDistance(pos"]) {
+    assert.ok(source.includes(feature), "élément manquant : " + feature);
+  }
+  assert.ok(/DAYS\[state\.run\.dayIndex\]\.date !== isoDate\(now\(\)\)/.test(source), "une journée oubliée se termine après minuit");
+  // service worker : cœur (page, scripts, styles) réseau d’abord et revalidé ; précache sans cache HTTP ; mises à jour attendues
+  assert.ok(serviceWorker.includes("const CORE") && serviceWorker.includes('cache: "no-cache"') && serviceWorker.includes('cache: "reload"'), "cœur réseau d’abord, précache à jour");
+  assert.ok((serviceWorker.match(/event\.waitUntil/g) || []).length >= 4, "les écritures de cache sont attendues par le worker");
+  assert.ok(/mosquito-shell-v\d+/.test(serviceWorker));
+});
+
+test("audit (forme) : tracé au premier plan, commandes de la carte sans chevauchement, impression depuis le calendrier", () => {
+  assert.ok(/TOP = undefined/.test(source) && (source.match(/\}, TOP\);/g) || []).length === 6, "les six couches du tracé sont ajoutées au-dessus du fond (aucun « before »)");
+  assert.ok(/body\[data-sheet="half"\]:not\(\.nav-mode\) \.fabs \.weather-chip\.in-fabs/.test(css) && /body\[data-sheet="half"\] \.fabs \.view-group/.test(css), "feuille à moitié ouverte : commandes réduites");
+  assert.ok(/body\.view-calendar \.panel/.test(css.slice(css.indexOf("@media print"))), "l’impression fonctionne aussi depuis le calendrier");
+  assert.ok(css.includes(".stop-warn") && source.includes("tightLegs(d.stops, state.mode)"), "trajets serrés signalés");
+});

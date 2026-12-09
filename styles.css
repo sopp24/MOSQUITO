@@ -242,7 +242,7 @@ ol, ul { list-style: none; }
 .stop-card:hover { background: var(--surface-3); }
 .stop.is-selected .stop-card { background: color-mix(in srgb, var(--c) 10%, var(--surface)); border-color: color-mix(in srgb, var(--c) 55%, transparent); }
 .stop.is-current .stop-card { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, var(--surface)); }
-.stop.is-done .stop-card { opacity: .65; }
+.stop.is-done .stop-card { opacity: .78; }
 .stop.is-done .stop-title { text-decoration: line-through; text-decoration-thickness: 1px; }
 .stop-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 18px; }
 .stop-cat { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: color-mix(in srgb, var(--c) 78%, var(--ink)); }
@@ -290,7 +290,7 @@ ol, ul { list-style: none; }
 .cal-event small { font-size: 11px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cal-event.is-zone { border-left-style: dashed; }
 .cal-event.is-off { background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, var(--surface) 6px 12px); border-left-color: var(--muted); }
-.cal-event.is-done { opacity: .55; }
+.cal-event.is-done { opacity: .7; }
 .cal-event.is-done strong { text-decoration: line-through; }
 .cal-event.is-current { box-shadow: 0 0 0 2px var(--c); }
 .cal-event.is-selected { box-shadow: 0 0 0 2px var(--accent); z-index: 2; }
@@ -667,7 +667,7 @@ h1, h2, h3, .brand-copy strong, .run-label strong, .day-tab strong { font-family
 .now-badge { font-size: 11px; }
 .cal-event { min-height: 30px; }
 @media (pointer: coarse), (max-width: 899.98px) {
-  .chip, .stop-actions .btn, .btn.small, .btn[data-act], .agenda-bar .btn { min-height: 44px; }
+  .chip, .stop-actions .btn, .btn.small, .btn[data-act], a.btn[data-go], .agenda-bar .btn { min-height: 44px; }
   .icon-btn.small, .agenda-bar .icon-btn { width: 44px; height: 44px; }
   .segmented button { min-height: 44px; }
   .view-group button, .mode-icons button { min-width: 44px; min-height: 44px; }
@@ -914,7 +914,8 @@ a.btn { text-decoration: none; }
   html, body { height: auto !important; overflow: visible !important; background: #fff !important; color: #111 !important; }
   .map, .brandbar, .top-tools, .panel-tab, .menu, .layers-pop, .nav-banner, .nav-card, .now-card, .offroute, .fabs, .route-dock, .toast, .calendar,
   .weather-pop, .sheet-handle, .panel-head, .tabs, .chips, .stop-actions, .add-stop, .tips, dialog { display: none !important; }
-  .panel, .panel-body, .panel-scroll { position: static !important; display: block !important; width: auto !important; height: auto !important; max-height: none !important;
+  body.view-calendar .calendar, body.view-calendar .brandbar, body.view-calendar .top-tools { display: none !important; }
+  .panel, .panel-body, .panel-scroll, body.view-calendar .panel { position: static !important; display: block !important; width: auto !important; height: auto !important; max-height: none !important;
     overflow: visible !important; transform: none !important; box-shadow: none !important; background: none !important; backdrop-filter: none !important; border: 0 !important; padding: 0 !important; }
   .day-summary { margin-bottom: 8mm; }
   .stop-list { display: block !important; }
@@ -922,4 +923,17 @@ a.btn { text-decoration: none; }
   .stop-card { background: none !important; box-shadow: none !important; border: 1px solid #ccc !important; color: #111 !important; }
   #view-agenda { display: none !important; }
   #view-itinerary { display: block !important; }
+}
+
+.stop-warn { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; padding: 6px 9px; border-radius: 10px; font-size: 12px; line-height: 1.35; font-weight: 600;
+  background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-line); }
+.stop-warn .ico { width: 14px; height: 14px; margin-top: 1px; flex: 0 0 auto; }
+
+/* Téléphone, feuille à moitié ouverte : la carte n’a plus la place de tout afficher, on garde l’essentiel
+   (position, recalcul, fonds de carte) ; la météo reste accessible par le menu et la touche W. */
+@media (max-width: 899.98px) and (not ((min-width: 640px) and (max-height: 500px))) {
+  body[data-sheet="half"]:not(.nav-mode) .fabs .weather-chip.in-fabs { display: none; }
+}
+@media (max-width: 899.98px) and (max-height: 900px) and (not ((min-width: 640px) and (max-height: 500px))) {
+  body[data-sheet="half"] .fabs .view-group { display: none; }
 }

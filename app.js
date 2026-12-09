@@ -3,7 +3,7 @@ import {
   parseMinutes, formatClock, formatSpan, formatIn, formatDistance, formatDuration, isoDate, minutesOfDay,
   hasPosition, haversine, projectOnLine, remainingLine, getDayStatus, layoutDayEvents, agendaRange, planRoute,
   pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M,
-  dayText, circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
+  dayText, tightLegs, wallClockIn, haversine as geoDistance, circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
 } from "./logic.js";
 import {
   BASEMAP_CHOICES, BASEMAP_LABELS, DARK_MATTER_URL, DARK_MATTER_ICONS, BUILDINGS_LAYER_ID, resolveBasemap, maptilerStyleUrl,
@@ -63,7 +63,7 @@ const hasGeo = stop => hasPosition(stop);
 /** Horloge de l’application : l’heure réelle, ou l’heure simulée en mode démonstration. */
 function now() {
   const sim = state.run.sim;
-  return sim ? new Date(sim.base + (Date.now() - sim.realStart) * sim.speed) : new Date();
+  return sim ? new Date(sim.base + (Date.now() - sim.realStart) * sim.speed) : wallClockIn();
 }
 const nowMin = () => minutesOfDay(now());
 const isLiveDay = d => d.date === isoDate(now());
@@ -105,7 +105,7 @@ function restoreState() {
   if (typeof saved.autoReroute === "boolean") state.autoReroute = saved.autoReroute;
   if (Array.isArray(saved.stops)) {
     DAYS.forEach((d, di) => {
-      const savedDay = saved.stops[di] || [];
+      const savedDay = Array.isArray(saved.stops[di]) ? saved.stops[di] : [];
       d.stops.forEach(s => {
         const found = savedDay.find(x => x && x.id === s.id);
         if (!found) return;
@@ -277,7 +277,8 @@ function onStyleLoad() {
   if (!map) return;
   state.styleReady = true;
   clearTimeout(styleTimer);
-  const before = firstSymbolId(), dark = state.basemap === "dark";
+  // Zones et précision GPS sous les libellés ; le tracé de l’itinéraire (TOP) au-dessus de tout le fond de carte, libellés et pictos compris.
+  const before = firstSymbolId(), dark = state.basemap === "dark", TOP = undefined;
   const casing = dark ? "#0f1318" : "#ffffff";
   try {
     const target = findBuildingTarget(map.getStyle());
@@ -287,13 +288,13 @@ function onStyleLoad() {
     map.addLayer({ id: "spaniel-zones-fill", type: "fill", source: "spaniel-zones", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.14 } }, before);
     map.addLayer({ id: "spaniel-zones-line", type: "line", source: "spaniel-zones", paint: { "line-color": ["get", "color"], "line-width": 1.8, "line-dasharray": [3, 3], "line-opacity": 0.9 } }, before);
     map.addSource("spaniel-route", { type: "geojson", data: overlay.route });
-    map.addLayer({ id: "spaniel-route-casing", type: "line", source: "spaniel-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": casing, "line-width": 9, "line-opacity": 0.9 } }, before);
-    map.addLayer({ id: "spaniel-route-line", type: "line", source: "spaniel-route", filter: ["!", ["get", "approx"]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 5, "line-opacity": ["get", "opacity"] } }, before);
-    map.addLayer({ id: "spaniel-route-approx", type: "line", source: "spaniel-route", filter: ["get", "approx"], layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1, 2], "line-opacity": 0.95 } }, before);
+    map.addLayer({ id: "spaniel-route-casing", type: "line", source: "spaniel-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": casing, "line-width": 9, "line-opacity": 0.9 } }, TOP);
+    map.addLayer({ id: "spaniel-route-line", type: "line", source: "spaniel-route", filter: ["!", ["get", "approx"]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 5, "line-opacity": ["get", "opacity"] } }, TOP);
+    map.addLayer({ id: "spaniel-route-approx", type: "line", source: "spaniel-route", filter: ["get", "approx"], layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": ["get", "color"], "line-width": 4, "line-dasharray": [1, 2], "line-opacity": 0.95 } }, TOP);
     map.addSource("spaniel-leg", { type: "geojson", data: overlay.leg });
-    map.addLayer({ id: "spaniel-leg-casing", type: "line", source: "spaniel-leg", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": casing, "line-width": 11, "line-opacity": 0.95 } }, before);
-    map.addLayer({ id: "spaniel-leg-line", type: "line", source: "spaniel-leg", filter: ["!", ["coalesce", ["get", "approx"], false]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["coalesce", ["get", "color"], "#ed78c5"], "line-width": 6.5 } }, before);
-    map.addLayer({ id: "spaniel-leg-approx", type: "line", source: "spaniel-leg", filter: ["coalesce", ["get", "approx"], false], layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": ["coalesce", ["get", "color"], "#ed78c5"], "line-width": 5, "line-dasharray": [1, 2] } }, before);
+    map.addLayer({ id: "spaniel-leg-casing", type: "line", source: "spaniel-leg", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": casing, "line-width": 11, "line-opacity": 0.95 } }, TOP);
+    map.addLayer({ id: "spaniel-leg-line", type: "line", source: "spaniel-leg", filter: ["!", ["coalesce", ["get", "approx"], false]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["coalesce", ["get", "color"], "#ed78c5"], "line-width": 6.5 } }, TOP);
+    map.addLayer({ id: "spaniel-leg-approx", type: "line", source: "spaniel-leg", filter: ["coalesce", ["get", "approx"], false], layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": ["coalesce", ["get", "color"], "#ed78c5"], "line-width": 5, "line-dasharray": [1, 2] } }, TOP);
     map.addSource("spaniel-accuracy", { type: "geojson", data: overlay.accuracy });
     map.addLayer({ id: "spaniel-accuracy-fill", type: "fill", source: "spaniel-accuracy", paint: { "fill-color": "#ed78c5", "fill-opacity": 0.14 } }, before);
   } catch (error) {
@@ -917,6 +918,10 @@ function updateNowProgress() {
 
 /** Appelé régulièrement : détecte un changement d’étape et met à jour ce qui en dépend. */
 function tick() {
+  if (state.run.active && !state.run.sim && DAYS[state.run.dayIndex].date !== isoDate(now())) {
+    endDay(); showToast("Journée terminée. À demain !");
+    return;
+  }
   const d = state.run.active ? DAYS[state.run.dayIndex] : day();
   const live = state.run.active || isLiveDay(d);
   if (!live) { state.signature = null; return; }
@@ -939,9 +944,18 @@ function tick() {
 
 /* ------------------------------------------------------------ « Je lance la journée » */
 
+/** Terminer une vraie journée coupe le GPS et la navigation : il faut confirmer (second appui sous 4 s). */
+let endArmedAt = 0;
+function requestEndDay() {
+  if (!state.run.active) return;
+  if (state.run.sim || Date.now() - endArmedAt < 4000) { endArmedAt = 0; endDay(); return; }
+  endArmedAt = Date.now();
+  showToast("Touche encore pour terminer la journée.");
+}
+
 function startDay() {
-  if (state.run.active) { endDay(); return; }
-  const realIndex = DAYS.findIndex(d => d.date === isoDate(new Date()));
+  if (state.run.active) { requestEndDay(); return; }
+  const realIndex = DAYS.findIndex(d => d.date === isoDate(now()));
   if (realIndex >= 0) { beginRun(realIndex, null); return; }
   openSimDialog();
 }
@@ -1020,16 +1034,33 @@ function startGps({ fromRun = false, follow = true } = {}) {
   state.gps.startedByRun = fromRun;
   state.gps.follow = follow;
   syncGpsUi();
+  // Un compteur de génération : une réponse tardive d’une recherche abandonnée (suivi coupé entre-temps) est ignorée.
+  const gen = ++gpsGen, current = () => gen === gpsGen;
+  const watch = () => {
+    if (!current() || state.gps.watchId != null) return;
+    state.gps.watchId = navigator.geolocation.watchPosition(
+      position2 => { if (current()) onPosition(position2, !state.gps.position); },
+      error => { if (current()) onGpsError(error); },
+      { enableHighAccuracy: true, maximumAge: 2500, timeout: 20000 });
+  };
   navigator.geolocation.getCurrentPosition(position => {
+    if (!current()) return;
     state.gps.pending = false;
     onPosition(position, true);
-    state.gps.watchId = navigator.geolocation.watchPosition(position2 => onPosition(position2, false), onGpsError, { enableHighAccuracy: true, maximumAge: 2500, timeout: 20000 });
+    watch();
     syncGpsUi();
-  }, onGpsError, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
+  }, error => {
+    if (!current()) return;
+    onGpsError(error);
+    // Premier point trop long à venir (démarrage à froid en rue) : on continue d’essayer au lieu d’abandonner.
+    if (!(error && error.code === 1)) { watch(); syncGpsUi(); }
+  }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
   return true;
 }
 
+let gpsGen = 0;
 function stopGps() {
+  gpsGen++;
   if (state.gps.watchId != null) navigator.geolocation.clearWatch(state.gps.watchId);
   Object.assign(state.gps, { watchId: null, pending: false, position: null, follow: false, startedByRun: false, pendingManual: false, heading: null, speed: null, previous: null, trail: [] });
   state.navBearing = null;
@@ -1201,6 +1232,8 @@ function stopCardHtml(s, ctx) {
   if (!geo) notes.push("Position non définie · hors tracé");
   else if (!s.selected) notes.push("Hors de la carte et du trajet");
   if (s.breakBefore) notes.push("Transfert non tracé avant cette étape");
+  const tight = ctx.tight && ctx.tight.get(s.id);
+  const warn = tight ? '<p class="stop-warn">' + ico("clock") + "<span>Trajet ≈ " + formatSpan(tight.minutes) + " " + MODE_LABEL[state.mode] + " pour " + (tight.slack ? formatSpan(tight.slack) : "0 min") + " de marge" + (state.mode === "walk" ? " : prévoir le métro" : "") + ".</span></p>" : "";
   const act = (name, label, icon, pressed) => '<button class="btn" type="button" data-act="' + name + '" data-id="' + esc(s.id) + '"' + (pressed != null ? ' aria-pressed="' + pressed + '"' : "") + ">" + ico(icon) + label + "</button>";
   const actions = (geo ? act("focus", "Voir sur la carte", "pin") + act("sel", "Sur le trajet", "nav", String(!!s.selected)) + goLink(s) : "") +
     act("done", s.done ? "Pas encore fait" : "Fait", "check", String(!!s.done)) +
@@ -1212,15 +1245,15 @@ function stopCardHtml(s, ctx) {
     '<h3 class="stop-title">' + esc(s.title) + "</h3>" +
     (s.place ? '<p class="stop-place">' + ico("pin") + "<span>" + esc(s.place) + "</span></p>" : "") +
     (s.note ? '<p class="stop-note">' + esc(s.note) + "</p>" : "") +
-    (notes.length ? '<p class="stop-meta">' + esc(notes.join(" · ")) + "</p>" : "") +
+    (notes.length ? '<p class="stop-meta">' + esc(notes.join(" · ")) + "</p>" : "") + warn +
     (w && !w.explicitEnd && s.start ? "" : "") +
     '<div class="stop-actions">' + actions + "</div></div></li>";
 }
 
 function renderList() {
-  const d = day(), status = liveStatus(d), nums = numbering(d);
+  const d = day(), status = liveStatus(d), nums = numbering(d), tight = tightLegs(d.stops, state.mode);
   const items = d.stops.filter(s => state.filter === "all" || (state.filter === "zone") === (s.kind === "zone"));
-  $("#stop-list").innerHTML = items.length ? items.map(s => stopCardHtml(s, { status, nums, d })).join("") : '<li class="empty-list">Aucune étape dans ce filtre.</li>';
+  $("#stop-list").innerHTML = items.length ? items.map(s => stopCardHtml(s, { status, nums, d, tight })).join("") : '<li class="empty-list">Aucune étape dans ce filtre.</li>';
   $$("#filter-chips .chip").forEach(chip => { const on = chip.dataset.filter === state.filter; chip.classList.toggle("is-on", on); chip.setAttribute("aria-pressed", String(on)); });
 }
 
@@ -1511,17 +1544,19 @@ function syncSettingsUi() {
   $("#switch-zones").checked = state.zonesVisible;
 }
 
-function setMenu(open) {
+/** `focus` : au clavier, le focus entre dans la fenêtre ouverte (sinon il resterait avant elle dans l’ordre de tabulation). */
+function setMenu(open, { focus = false } = {}) {
   const menu = $("#menu");
   menu.hidden = !open;
   [$("#menu-button"), $("#cal-menu-button")].forEach(b => b.setAttribute("aria-expanded", String(open)));
   if (open && wx.open) setWeatherOpen(false);
+  if (open && focus) requestAnimationFrame(() => { const first = $("button, input, a", menu); if (first) first.focus(); });
 }
 
 function setMode(mode) {
   if (!MODE_ORDER.includes(mode) || mode === state.mode) return;
   state.mode = mode;
-  saveState(); syncSettingsUi(); scheduleRoute(0);
+  saveState(); syncSettingsUi(); renderList(); scheduleRoute(0);
 }
 
 /* ------------------------------------------------------------- ajout d’un arrêt */
@@ -1615,22 +1650,30 @@ function removeStop(id) {
   showToast("Arrêt supprimé.");
 }
 
+/** Fuseau de Paris pour les agendas : les horaires restent ceux de Paris, où que l’on importe le fichier. */
+const ICS_TIMEZONE = ["BEGIN:VTIMEZONE", "TZID:Europe/Paris", "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000",
+  "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT", "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000",
+  "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD", "END:VTIMEZONE"].join("\r\n") + "\r\n";
+
 function exportDayCalendar() {
   const d = day(), entries = d.stops.filter(s => s.start);
   setMenu(false);
   if (!entries.length) { showToast("Aucune étape avec horaire à exporter."); return; }
   const pad = n => String(n).padStart(2, "0");
   const escapeICS = value => String(value || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  const windows = getDayStatus(d.stops, 0).windows;
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
   const events = entries.map(s => {
     const begin = d.date.replace(/-/g, "") + "T" + s.start.replace(":", "") + "00";
-    let end = s.end;
-    if (!end) { const mins = (parseMinutes(s.start) || 0) + 30; end = pad(Math.floor(mins / 60) % 24) + ":" + pad(mins % 60); }
+    // Même fin que dans l’agenda ; une étape qui passerait minuit s’arrête à 23:59 (DTEND ne peut pas précéder DTSTART).
+    const w = windows.get(s.id), startMin = parseMinutes(s.start) || 0;
+    const endMin = Math.min(w ? w.end : startMin + 60, 23 * 60 + 59);
+    const end = pad(Math.floor(endMin / 60)) + ":" + pad(endMin % 60);
     const finish = d.date.replace(/-/g, "") + "T" + end.replace(":", "") + "00";
-    return "BEGIN:VEVENT\r\nUID:" + escapeICS(s.id) + "@mosquito\r\nDTSTAMP:" + stamp + "\r\nDTSTART:" + begin + "\r\nDTEND:" + finish +
+    return "BEGIN:VEVENT\r\nUID:" + escapeICS(s.id) + "@mosquito\r\nDTSTAMP:" + stamp + "\r\nDTSTART;TZID=Europe/Paris:" + begin + "\r\nDTEND;TZID=Europe/Paris:" + finish +
       "\r\nSUMMARY:" + escapeICS(s.title) + "\r\nLOCATION:" + escapeICS(s.place) + "\r\nDESCRIPTION:" + escapeICS(s.note) + "\r\nEND:VEVENT";
   }).join("\r\n");
-  const blob = new Blob(["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MOSQUITO//Paris itinerary//FR\r\nCALSCALE:GREGORIAN\r\n" + events + "\r\nEND:VCALENDAR"], { type: "text/calendar;charset=utf-8" });
+  const blob = new Blob(["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MOSQUITO//Paris itinerary//FR\r\nCALSCALE:GREGORIAN\r\n" + ICS_TIMEZONE + events + "\r\nEND:VCALENDAR"], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob), link = document.createElement("a");
   link.href = url; link.download = "mosquito-" + d.date + ".ics";
   document.body.appendChild(link); link.click(); link.remove();
@@ -1659,7 +1702,8 @@ function wxInfo(code, isDay = 1) {
 /** Où prendre la météo : la position GPS, sinon le centre des étapes du jour, sinon le centre de Paris. */
 function weatherSpot() {
   const pos = effectivePosition();
-  if (pos) return { lat: pos.lat, lon: pos.lon, source: "gps", label: "À ta position" };
+  // Hors de la région de Paris, la météo de la position n’a aucun rapport avec le programme : on reste sur l’itinéraire.
+  if (pos && geoDistance(pos, { lat: 48.8566, lon: 2.3522 }) <= 80000) return { lat: pos.lat, lon: pos.lon, source: "gps", label: "À ta position" };
   const pts = day().stops.filter(hasGeo);
   if (pts.length) return { lat: pts.reduce((t, p) => t + p.lat, 0) / pts.length, lon: pts.reduce((t, p) => t + p.lon, 0) / pts.length, source: "day", label: "Autour de l’itinéraire · " + day().name.split(" ")[0] };
   return { lat: 48.8566, lon: 2.3522, source: "default", label: "Paris" };
@@ -1688,6 +1732,9 @@ async function fetchWeather({ force = false } = {}) {
     wx.loading = false;
     renderWeather();
     renderAgenda();
+    // La position a changé pendant la requête : on relance pour le bon endroit.
+    const now2 = weatherSpot();
+    if (now2.lat.toFixed(2) + "," + now2.lon.toFixed(2) !== key) fetchWeather();
   }
 }
 
@@ -1764,7 +1811,7 @@ function renderWeather() {
     '<footer class="wx-foot">' + esc(when) + (when ? " · " : "") + 'Données <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></footer>';
 }
 
-function setWeatherOpen(open) {
+function setWeatherOpen(open, { focus = false } = {}) {
   const pop = $("#weather-pop");
   wx.open = open;
   pop.hidden = !open;
@@ -1773,6 +1820,7 @@ function setWeatherOpen(open) {
     setMenu(false); setLayersPop(false);
     renderWeather();
     fetchWeather();
+    if (focus) requestAnimationFrame(() => { const first = $("button", pop); if (first) first.focus(); });
   }
 }
 
@@ -1872,7 +1920,7 @@ function onGlobal(event) {
   switch (g) {
     case "app-view": setAppView(target.dataset.appView); break;
     case "open-calendar": setAppView("calendar"); break;
-    case "weather": setWeatherOpen(!wx.open); break;
+    case "weather": setWeatherOpen(!wx.open, { focus: event.detail === 0 }); break;
     case "weather-close": setWeatherOpen(false); break;
     case "weather-refresh": fetchWeather({ force: true }); break;
     case "cal-prev": calStep(-1); break;
@@ -1897,13 +1945,59 @@ function onGlobal(event) {
 }
 
 /** Raccourcis clavier (ordinateur) : M carte, C calendrier, W météo, L ma position, F tout voir, ← → jour. */
+/** Flèches / Début / Fin dans un groupe d’onglets à tabindex itinérant (le jeu de jours a son propre gestionnaire). */
+function onGroupArrows(event) {
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return false;
+  const item = event.target.closest && event.target.closest('[role="radio"], [role="tab"]');
+  const group = item && item.closest('[role="radiogroup"], [role="tablist"]');
+  if (!group || group.id === "day-switch") return false;
+  const items = $$('[role="radio"], [role="tab"]', group).filter(el => !el.disabled && el.getClientRects().length);
+  const at = items.indexOf(item);
+  // Seuls les groupes « roving tabindex » (un seul onglet atteignable à Tab) ont besoin des flèches ; les autres gardent ←/→ pour les raccourcis.
+  if (at < 0 || items.length < 2 || !items.some(el => el.tabIndex === -1)) return false;
+  const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+  const next = event.key === "Home" ? items[0] : event.key === "End" ? items[items.length - 1] : items[(at + step + items.length) % items.length];
+  event.preventDefault();
+  next.focus();
+  next.click();
+  return true;
+}
+
+/** Garde le focus clavier quand une zone est reconstruite, et ne touche pas au DOM (ni aux annonces des lecteurs d’écran) si rien n’a changé. */
+function smartHost(el) {
+  if (!el || el._smart) return;
+  el._smart = true;
+  const native = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+  const keyOf = node => {
+    if (!node || node === document.body || !node.attributes) return null;
+    const parts = Array.from(node.attributes).filter(a => a.name === "id" || a.name.startsWith("data-")).map(a => "[" + a.name + '="' + a.value.replace(/["\\]/g, "\\$&") + '"]');
+    return parts.length ? node.tagName.toLowerCase() + parts.join("") : null;
+  };
+  Object.defineProperty(el, "innerHTML", {
+    configurable: true,
+    get() { return native.get.call(this); },
+    set(html) {
+      html = String(html);
+      if (html) {
+        const probe = document.createElement("template");
+        probe.innerHTML = html;
+        if (probe.innerHTML === native.get.call(this)) return;
+      }
+      const active = document.activeElement, key = active && this.contains(active) ? keyOf(active) : null;
+      native.set.call(this, html);
+      if (key) { const again = this.querySelector(key); if (again && again !== document.activeElement) again.focus({ preventScroll: true }); }
+    }
+  });
+}
+
 function onShortcut(event) {
+  if (onGroupArrows(event)) return;
   if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
   if (event.target.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
   const key = event.key.toLowerCase();
   if (key === "m") setAppView("map");
   else if (key === "c") setAppView("calendar");
-  else if (key === "w") setWeatherOpen(!wx.open);
+  else if (key === "w") setWeatherOpen(!wx.open, { focus: true });
   else if (key === "l" && state.appView === "map") startGps({ follow: true });
   else if (key === "f" && state.appView === "map") { state.gps.follow = false; syncGpsUi(); fitDay(); }
   else if (state.appView === "calendar" && event.key === "ArrowLeft") calStep(-1);
@@ -1927,7 +2021,7 @@ function onAction(event) {
   else if (act === "edit") openStopDialog(id);
   else if (act === "del") removeStop(id);
   else if (act === "copy") copyAddress(id);
-  else if (act === "end-day") endDay();
+  else if (act === "end-day") requestEndDay();
   else if (act === "nav-off") { state.navUi = false; renderNow(); applyPadding(); setSheet("half"); }
   else if (act === "nav-on") { state.navUi = true; renderNow(); }
   else if (act === "nav-menu") setMenu($("#menu").hidden);
@@ -1992,7 +2086,7 @@ function bindEvents() {
   $("#print-day").addEventListener("click", () => { setMenu(false); setTimeout(() => window.print(), 60); });
 
   // Menu
-  $("#menu-button").addEventListener("click", event => { event.stopPropagation(); setMenu($("#menu").hidden); });
+  $("#menu-button").addEventListener("click", event => { event.stopPropagation(); setMenu($("#menu").hidden, { focus: event.detail === 0 }); });
   document.addEventListener("pointerdown", event => { if (!$("#menu").hidden && !event.target.closest("#menu, #menu-button, #cal-menu-button")) setMenu(false); });
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
@@ -2035,7 +2129,8 @@ function renderAll() {
 function boot() {
   if (new URLSearchParams(location.search).get("from") === "sopp-agents") document.documentElement.classList.add("has-sopp-float");
   const saved = restoreState();
-  const realIndex = DAYS.findIndex(d => d.date === isoDate(new Date()));
+  ["#stop-list", "#now-card", "#nav-banner", "#nav-card", "#agenda-detail", "#agenda-day", "#weather-pop", "#cal-grid", "#cal-strip", "#cal-detail", "#day-switch"].forEach(sel => smartHost($(sel)));
+  const realIndex = DAYS.findIndex(d => d.date === isoDate(now()));
   if (realIndex >= 0) state.dayIndex = realIndex;
   state.nowCompact = !isDesktop();
   applyTheme();
@@ -2058,7 +2153,7 @@ function boot() {
   fetchWeather();
   setInterval(() => { if (document.visibilityState === "visible") fetchWeather(); }, WX_TTL_MS);
   if (state.appView === "calendar") requestAnimationFrame(scrollCalendarToNow);
-  if ("serviceWorker" in navigator && location.protocol === "https:") window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}), { once: true });
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}), { once: true });
   window.MOSQUITO = window.SPANIEL = { days: DAYS, state, startDay, recalculate: manualRecalc, locate: () => startGps({ follow: true }), selectDay, setViewMode, setBasemap: setBasemapPref, setAppView, wx, fetchWeather, openWeather: () => setWeatherOpen(true) };
 }
 

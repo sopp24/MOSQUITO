@@ -1,9 +1,15 @@
-const CACHE_NAME = "mosquito-shell-v15";
-const SHELL = [
+const CACHE_NAME = "mosquito-shell-v16";
+
+/* Le « cœur » (page, scripts et styles de l’application) vient du réseau d’abord, revalidé à chaque fois : ces fichiers
+   se répondent entre eux (imports, identifiants du HTML) et doivent toujours être de la même version.
+   Le reste (carte, police, icônes) change rarement : cache d’abord, mis à jour en arrière-plan. */
+const CORE = [
   "./", "./index.html", "./styles.css", "./app.js", "./data.js", "./logic.js", "./basemap.js",
-  "./icon.svg", "./favicon.svg", "./favicon.ico", "./manifest.webmanifest",
+  "./sopp-gate.js", "./sopp-home-float.js", "./manifest.webmanifest"
+];
+const STATIC = [
+  "./icon.svg", "./favicon.svg", "./favicon.ico",
   "./assets/icons/apple-touch-icon.png", "./assets/icons/icon-192.png", "./assets/icons/icon-512.png",
-  "./sopp-gate.js", "./sopp-home-float.js",
   "./assets/fonts/space-grotesk-latin.woff2",
   "./assets/vendor/maplibre/maplibre-gl.css",
   "./assets/vendor/maplibre/maplibre-gl.js",
@@ -11,9 +17,20 @@ const SHELL = [
   "./assets/vendor/dark-matter/circle-11.svg",
   "./assets/vendor/dark-matter/oneway.svg"
 ];
+const SHELL = [...CORE, ...STATIC];
+
+const isCore = url => {
+  if (url.pathname.includes("/assets/")) return false;
+  return /(\/|\.html|\.js|\.css|\.webmanifest)$/.test(url.pathname);
+};
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  // « reload » : on ignore le cache HTTP du navigateur, pour ne pas figer une version vieille de quelques minutes.
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => Promise.all(SHELL.map(url => fetch(new Request(url, { cache: "reload" })).then(response => { if (!response.ok) throw new Error(url); return cache.put(url, response); }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", event => {
@@ -33,11 +50,11 @@ self.addEventListener("fetch", event => {
   // Pages : le réseau d’abord (version à jour), le cache en secours hors ligne.
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-cache" })
         .then(response => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put("./index.html", copy));
+            event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put("./index.html", copy)));
           }
           return response;
         })
@@ -46,7 +63,23 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Ressources : réponse immédiate depuis le cache, mise à jour en arrière-plan (la prochaine ouverture est à jour).
+  // Scripts, styles et manifeste : réseau d’abord (revalidé), cache en secours hors ligne.
+  if (isCore(url)) {
+    event.respondWith(
+      fetch(request, { cache: "no-cache" })
+        .then(response => {
+          if (response.ok) {
+            const copy = response.clone();
+            event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(request, copy)));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  // Ressources stables : réponse immédiate depuis le cache, mise à jour en arrière-plan.
   event.respondWith(
     caches.open(CACHE_NAME).then(cache =>
       cache.match(request).then(cached => {
@@ -56,7 +89,8 @@ self.addEventListener("fetch", event => {
             return response;
           })
           .catch(() => cached);
-        return cached || refresh;
+        if (cached) { event.waitUntil(refresh.catch(() => {})); return cached; }
+        return refresh;
       })
     )
   );

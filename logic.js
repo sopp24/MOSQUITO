@@ -1,5 +1,5 @@
 /*
- * Logique pure de MOSQUITO : aucune dépendance au DOM, à Leaflet ni au réseau.
+ * Logique pure de MOSQUITO : aucune dépendance au DOM, à la carte ni au réseau.
  * Tout ce qui décide « où en est-on ? », « quel trajet tracer ? » et « suis-je sorti du parcours ? »
  * vit ici pour pouvoir être testé avec `node --test`.
  */
@@ -49,6 +49,24 @@ export function formatDistance(meters) {
 export function formatDuration(seconds) {
   if (!Number.isFinite(seconds)) return "—";
   return formatSpan(seconds / 60);
+}
+
+/**
+ * Heure murale d’un fuseau (par défaut Paris) sous forme de Date « locale » : ses getters (getHours, getDate…)
+ * renvoient l’heure qu’il est dans ce fuseau, quel que soit le fuseau de l’appareil. Le programme est
+ * parisien : « en cours », « ensuite » et « aujourd’hui » doivent suivre Paris, pas l’horloge du téléphone.
+ */
+export const PROGRAM_TZ = "Europe/Paris";
+const wallFormats = new Map();
+export function wallClockIn(timeZone = PROGRAM_TZ, ms = Date.now()) {
+  let fmt = wallFormats.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-GB", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    wallFormats.set(timeZone, fmt);
+  }
+  const p = {};
+  for (const part of fmt.formatToParts(ms)) p[part.type] = Number(part.value);
+  return new Date(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second);
 }
 
 /** Date locale → « 2026-12-11 ». */
@@ -273,11 +291,39 @@ export function pickShortestRoute(routes, mode) {
 }
 
 /** Estimation de secours quand le service d’itinéraire est indisponible. */
+export const SPEED_MS = { walk: 1.25, bike: 4.2, car: 8.5 };
+/** Une route est en moyenne ~28 % plus longue que la ligne droite. */
+export const DETOUR = 1.28;
+
 export function estimateRoute(points, mode) {
   let distance = 0;
-  for (let i = 1; i < points.length; i++) distance += haversine(points[i - 1], points[i]) * 1.28;
-  const speed = mode === "walk" ? 1.25 : mode === "bike" ? 4.2 : 8.5;
+  for (let i = 1; i < points.length; i++) distance += haversine(points[i - 1], points[i]) * DETOUR;
+  const speed = SPEED_MS[mode] || SPEED_MS.car;
   return { coords: points.map(p => [p.lat, p.lon]), distance, duration: distance / speed, approx: true };
+}
+
+/**
+ * Transitions du programme où le trajet estimé ne tient pas dans la marge prévue : étape précédente
+ * (localisée, retenue, sans transfert non tracé entre les deux) → étape. Estimation à vol d’oiseau
+ * (× DETOUR), rayon des zones de balade déduit ; on ne signale qu’un retard d’au moins `margin` min.
+ * @returns {Map<string, {minutes:number, slack:number, from:string}>}
+ */
+export function tightLegs(stops, mode = "walk", margin = 10) {
+  const windows = computeWindows(stops), result = new Map();
+  const speed = SPEED_MS[mode] || SPEED_MS.walk;
+  let prev = null;
+  for (const s of stops) {
+    if (!(s.selected && hasPosition(s) && windows.has(s.id))) continue;
+    if (prev && !s.breakBefore) {
+      const edge = p => (p.kind === "zone" ? p.radius || 0 : 0);
+      const meters = Math.max(0, haversine(prev, s) * DETOUR - edge(prev) - edge(s));
+      const minutes = Math.round(meters / speed / 60);
+      const slack = Math.max(0, windows.get(s.id).start - windows.get(prev.id).end);
+      if (minutes >= slack + margin) result.set(s.id, { minutes, slack, from: prev.id });
+    }
+    prev = s;
+  }
+  return result;
 }
 
 /** Clé de cache d’un trajet (mode + coordonnées arrondies à ~1 m). */

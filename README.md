@@ -24,6 +24,9 @@ MOSQUITO est un compagnon de séjour pour préparer et explorer Paris. L’inter
 - Trajets à pied, à vélo ou en voiture (OSRM) ; en cas de panne du service, le tracé est marqué comme approximatif.
 - Ajout, modification et suppression d’étapes personnelles (adresse recherchée à la demande), export de la journée au format iCalendar (.ics).
 - **Pratique au quotidien** : « Ouvrir dans Plans » (iPhone, Mac) ou « Ouvrir dans Maps » (ailleurs) pour lancer le guidage vers une étape, « Copier l’adresse », partage du programme du jour (feuille de partage de l’iPhone, sinon presse-papiers), impression propre du programme (⌘P) et conseils affichés selon la journée.
+- **Tracé toujours lisible** : l’itinéraire est dessiné au premier plan, au-dessus des noms de rues et des pictogrammes du fond de carte (tous les fonds, 2D et 3D).
+- **Trajets serrés signalés** : quand l’estimation du trajet entre deux étapes dépasse la marge prévue (par exemple 42 min à pied pour 0 min de marge), la carte de l’étape l’indique et suggère le métro.
+- **Toujours à l’heure de Paris** : « en cours », « ensuite » et « aujourd’hui » suivent l’heure de Paris, même avec un téléphone réglé sur un autre fuseau ; l’export .ics déclare le fuseau Europe/Paris.
 - **Léger** : police hébergée (22 Ko, aucun service tiers), icônes recompressées, aucune activité en arrière-plan quand l’écran est au repos, tout l’essentiel disponible hors ligne une fois chargé.
 - PWA : interface mise en cache ; fonds de carte et calcul d’itinéraire nécessitent une connexion.
 - Verrou SOPP Agents et bouton de retour au hub, avec les scripts communs.
@@ -45,7 +48,7 @@ Application statique : aucune compilation. Ouvrir `index.html` depuis un serveur
 - `data.js` : le programme des trois journées (étapes, zones, horaires, coordonnées).
 - `logic.js` : logique pure et testée — horaires, activité en cours/suivante, agenda, plan de trajet, choix du chemin le plus court, sortie de parcours, thème automatique, géométrie de carte et cap de navigation.
 - `app.js` : carte MapLibre (fonds, vues 2D/3D, caméra de suivi), rendu de l’interface, GPS, simulation, interactions.
-- `service-worker.js` : cache de l’interface (réseau d’abord pour la page, cache puis mise à jour pour le reste).
+- `service-worker.js` : cache de l’interface (réseau d’abord et revalidé pour la page, les scripts et les styles, pour qu’ils restent de la même version ; cache puis mise à jour pour la carte, la police et les icônes).
 - `icon.svg`, `favicon.svg`, `favicon.ico` et `assets/icons/` : icônes (épagneul breton), générées à partir des SVG.
 - `basemap.js` : fonds de carte (styles MapTiler, replis, bâtiments 3D), fonctions pures et testées.
 - `assets/fonts/` : Space Grotesk (sous-ensemble latin, variable 400–700).

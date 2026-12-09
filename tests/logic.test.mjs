@@ -5,7 +5,7 @@ import {
   parseMinutes, formatClock, formatSpan, formatIn, formatDistance, formatDuration, isoDate,
   haversine, projectOnLine, computeWindows, getDayStatus, layoutDayEvents, agendaRange,
   splitSegments, planRoute, pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute,
-  zoneContaining, resolveTheme, remainingLine
+  zoneContaining, resolveTheme, remainingLine, tightLegs, wallClockIn
 } from "../logic.js";
 
 const FRI = DAYS.find(d => d.id === "fri").stops;
@@ -325,4 +325,42 @@ test("cap de navigation : le tracé déjà parcouru n’influence pas le cap", (
   const leg = [[48.86, 2.34], [48.865, 2.34], [48.865, 2.35]];
   const onEast = { lat: 48.865, lon: 2.343 };
   near(navigationBearing({ position: onEast, leg }), 90, 2);
+});
+
+test("tightLegs : signale les transitions dont le trajet dépasse la marge, pas les autres", () => {
+  const fri = tightLegs(FRI, "walk");
+  // Hôtel → Saint-Michel : ~3 km pour 0 min de marge
+  assert.ok(fri.has("fri-breakfast") && fri.get("fri-breakfast").minutes >= 35 && fri.get("fri-breakfast").slack === 0);
+  assert.equal(fri.get("fri-breakfast").from, "fri-hotel-start");
+  // 59 Rivoli → Photomaton : 17 min de marche pour 30 min de marge → rien à signaler
+  assert.ok(!fri.has("fri-photobooth"));
+  // Marche très courte, même sans marge
+  assert.ok(!fri.has("fri-notredame"));
+  // En voiture, les mêmes trajets passent
+  assert.equal(tightLegs(FRI, "car").size, 0);
+});
+
+test("tightLegs : un transfert non tracé (breakBefore) n’est jamais signalé et les étapes non retenues sont ignorées", () => {
+  const stops = [
+    { id: "a", start: "10:00", end: "10:30", lat: 48.85, lon: 2.35, selected: true },
+    { id: "b", start: "10:30", end: "11:00", lat: 48.88, lon: 2.30, selected: true, breakBefore: true },
+    { id: "c", start: "11:00", end: "12:00", lat: 48.90, lon: 2.20, selected: false },
+    { id: "d", start: "12:00", end: "13:00", lat: 48.8502, lon: 2.3502, selected: true }
+  ];
+  const result = tightLegs(stops, "walk");
+  assert.ok(!result.has("b"), "transfert non tracé");
+  assert.ok(!result.has("c"), "étape non retenue");
+  assert.ok(result.has("d") && result.get("d").from === "b", "d est comparée à b (c est ignorée)");
+});
+
+test("wallClockIn : l’heure de Paris, quel que soit le fuseau de l’appareil, heure d’été comprise", () => {
+  const at = (iso, tz) => { const d = wallClockIn(tz, Date.parse(iso)); return [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()].join("-"); };
+  assert.equal(at("2026-12-12T09:00:00Z", "Europe/Paris"), "2026-12-12-10-0", "hiver : UTC+1");
+  assert.equal(at("2026-07-01T10:00:00Z", "Europe/Paris"), "2026-7-1-12-0", "été : UTC+2");
+  assert.equal(at("2026-12-11T23:30:00Z", "Europe/Paris"), "2026-12-12-0-30", "passage de minuit : on est déjà le lendemain à Paris");
+  assert.equal(at("2026-12-12T09:00:00Z", "America/New_York"), "2026-12-12-4-0", "autre fuseau, pour comparaison");
+  // Cohérent avec isoDate / minutesOfDay
+  const d = wallClockIn("Europe/Paris", Date.parse("2026-12-12T09:05:30Z"));
+  assert.equal(isoDate(d), "2026-12-12");
+  assert.equal(Math.round(d.getHours() * 60 + d.getMinutes()), 10 * 60 + 5);
 });
