@@ -31,10 +31,14 @@ test("le programme de chaque journée est chronologique, avec des durées valide
 
 test("la balade de Noël du samedi va de la Samaritaine aux grands magasins", () => {
   const saturday = DAYS.find(day => day.id === "sat");
-  const order = ["sat-transfer", "sat-samaritaine", "sat-louvre", "sat-vendome", "sat-rue-paix", "sat-opera-evening", "sat-galeries", "sat-printemps"];
+  const order = ["sat-transfer", "sat-samaritaine", "sat-louvre", "sat-tuileries", "sat-sparkle", "sat-vendome", "sat-rue-paix", "sat-opera-evening", "sat-galeries", "sat-printemps"];
   assert.deepEqual(saturday.stops.filter(stop => order.includes(stop.id)).map(stop => stop.id), order);
   assert.equal(saturday.stops.find(stop => stop.id === "sat-transfer").selected, false);
-  assert.equal(saturday.stops.find(stop => stop.id === "sat-samaritaine").start, "18:30");
+  assert.equal(saturday.stops.find(stop => stop.id === "sat-samaritaine").start, "18:00");
+  assert.equal(saturday.stops.some(stop => stop.id === "sat-drink"), false);
+  const sparkle = saturday.stops.find(stop => stop.id === "sat-sparkle");
+  assert.equal(sparkle.start, "19:00");
+  assert.equal(sparkle.end, "19:05");
 });
 
 test("le métro et la croisière ne sont pas tracés comme de faux trajets à pied", () => {
