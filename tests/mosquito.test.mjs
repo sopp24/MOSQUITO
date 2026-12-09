@@ -281,3 +281,11 @@ test("chaque étape a une icône de type (manger, visite, balade, hébergement�
   assert.match(html, /id="i-k-other"/);
   assert.match(source, /ico\("k-" \+ stopKind\(s\)\)/);
 });
+
+test("la météo couvre les 24 prochaines heures avec un bilan (température, pluie cumulée, vent)", () => {
+  assert.match(source, /const WX_HOURS = 24/);
+  assert.match(source, /function weatherStats/);
+  for (const field of ["apparent_temperature", "precipitation_probability", "precipitation", "wind_speed_10m"]) assert.ok(source.includes(field), field);
+  assert.match(source, /24 PROCHAINES HEURES/);
+  assert.match(css, /\.wx-strip \{ display: grid; grid-template-columns: repeat\(6/);
+});

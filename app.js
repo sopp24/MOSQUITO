@@ -1678,6 +1678,8 @@ function exportDayCalendar() {
 
 /** Météo Open-Meteo (gratuite, sans clé) : heure par heure à l’endroit de la position, sinon autour de l’itinéraire du jour. */
 const WX_TTL_MS = 15 * 60 * 1000;
+/** Nombre d’heures affichées : les 24 prochaines. */
+const WX_HOURS = 24;
 const WX_CODES = [
   [[0], "Ciel dégagé", "sun"], [[1], "Plutôt dégagé", "partly"], [[2], "Passages nuageux", "partly"], [[3], "Couvert", "cloud"],
   [[45, 48], "Brouillard", "fog"], [[51, 53, 55, 56, 57], "Bruine", "rain"], [[61, 63, 65, 66, 67], "Pluie", "rain"],
@@ -1710,7 +1712,7 @@ async function fetchWeather({ force = false } = {}) {
   wx.loading = true; wx.error = ""; renderWeather();
   const url = "https://api.open-meteo.com/v1/forecast?latitude=" + spot.lat.toFixed(3) + "&longitude=" + spot.lon.toFixed(3) +
     "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation,is_day" +
-    "&hourly=temperature_2m,precipitation_probability,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+    "&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
     "&forecast_days=16&timezone=auto&wind_speed_unit=kmh";
   try {
     const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(10000) : undefined;
@@ -1732,14 +1734,15 @@ async function fetchWeather({ force = false } = {}) {
 }
 
 /** Les prochaines heures (à partir de l’heure courante du lieu). */
-function weatherHours(count = 12) {
+function weatherHours(count = WX_HOURS) {
   const d = wx.data; if (!d) return [];
   const h = d.hourly, nowSlot = String((d.current && d.current.time) || "").slice(0, 13);
   let start = h.time.findIndex(t => t.slice(0, 13) >= nowSlot);
   if (start < 0) start = 0;
   return h.time.slice(start, start + count).map((t, i) => {
     const k = start + i, info = wxInfo(h.weather_code[k], h.is_day ? h.is_day[k] : 1);
-    return { time: t, hour: Number(t.slice(11, 13)), date: t.slice(0, 10), temp: Math.round(h.temperature_2m[k]), rain: h.precipitation_probability ? h.precipitation_probability[k] : null, ...info };
+    return { time: t, hour: Number(t.slice(11, 13)), date: t.slice(0, 10), temp: Math.round(h.temperature_2m[k]), rain: h.precipitation_probability ? h.precipitation_probability[k] : null,
+      mm: h.precipitation ? Number(h.precipitation[k]) || 0 : null, wind: h.wind_speed_10m ? Math.round(h.wind_speed_10m[k]) : null, feels: h.apparent_temperature ? Math.round(h.apparent_temperature[k]) : null, ...info };
   });
 }
 
@@ -1762,8 +1765,20 @@ function weatherSummary(hours) {
   if (Number(c.precipitation) > 0.1) return "Il pleut en ce moment.";
   const wet = hours.slice(1).find(h => h.rain != null && h.rain >= 50);
   if (wet) return "Pluie probable vers " + wet.hour + " h (" + wet.rain + " %).";
-  const temps = hours.map(h => h.temp);
-  return "Pas de pluie prévue dans les " + hours.length + " prochaines heures · de " + Math.min(...temps) + "° à " + Math.max(...temps) + "°.";
+  return "Pas de pluie prévue dans les " + hours.length + " prochaines heures.";
+}
+
+/** Bilan chiffré des heures affichées : températures, pluie cumulée, vent maximal. */
+function weatherStats(hours) {
+  if (!hours.length) return null;
+  const temps = hours.map(h => h.temp), winds = hours.map(h => h.wind).filter(v => v != null), mms = hours.map(h => h.mm).filter(v => v != null);
+  const rainy = hours.filter(h => h.rain != null).map(h => h.rain);
+  return {
+    min: Math.min(...temps), max: Math.max(...temps),
+    wind: winds.length ? Math.max(...winds) : null,
+    mm: mms.length ? Math.round(mms.reduce((s, v) => s + v, 0) * 10) / 10 : null,
+    rain: rainy.length ? Math.max(...rainy) : null
+  };
 }
 
 function renderWeather() {
@@ -1784,21 +1799,25 @@ function renderWeather() {
   if (!d) {
     body = '<p class="wx-empty">' + esc(wx.loading ? "Recherche de la météo…" : wx.error || "Météo indisponible.") + "</p>";
   } else {
-    const c = d.current, info = wxInfo(c.weather_code, c.is_day), hours = weatherHours(12);
+    const c = d.current, info = wxInfo(c.weather_code, c.is_day), hours = weatherHours(), stats = weatherStats(hours);
     let lastDate = hours.length ? hours[0].date : "";
     const strip = hours.map((h, i) => {
-      const dayMark = h.date !== lastDate ? '<em>' + esc(new Intl.DateTimeFormat("fr-FR", { weekday: "short" }).format(new Date(h.date + "T12:00:00")).replace(".", "")) + "</em>" : "";
+      const dayMark = h.date !== lastDate ? new Intl.DateTimeFormat("fr-FR", { weekday: "short" }).format(new Date(h.date + "T12:00:00")).replace(".", "") + " " : "";
       lastDate = h.date;
-      return '<li class="wx-hour' + (i === 0 ? " is-now" : "") + '">' + dayMark + "<small>" + (i === 0 ? "Maint." : h.hour + " h") + "</small>" + ico(h.icon) + "<b>" + h.temp + "°</b><span>" + (h.rain != null ? h.rain + " %" : "") + "</span></li>";
+      const tip = h.hour + " h · " + h.label + " · " + h.temp + "°" + (h.feels != null ? " (ressenti " + h.feels + "°)" : "") + (h.rain != null ? " · pluie " + h.rain + " %" : "") + (h.mm ? " · " + String(h.mm).replace(".", ",") + " mm" : "") + (h.wind != null ? " · vent " + h.wind + " km/h" : "");
+      return '<li class="wx-hour' + (i === 0 ? " is-now" : "") + '" title="' + esc(tip) + '">' + "<small>" + (i === 0 ? "Maint." : dayMark + h.hour + " h") + "</small>" + ico(h.icon) + "<b>" + h.temp + "°</b><span>" + (h.rain != null ? h.rain + " %" : "") + "</span></li>";
     }).join("");
     body = '<div class="wx-now">' + ico(info.icon, "wx-big") + '<div><strong>' + Math.round(c.temperature_2m) + "°</strong><span>" + esc(info.label) + '</span></div>' +
       '<dl><div><dt>' + ico("drop") + '<span class="sr">Humidité</span></dt><dd>' + Math.round(c.relative_humidity_2m) + " %</dd></div><div><dt>" + ico("wind") + '<span class="sr">Vent</span></dt><dd>' + Math.round(c.wind_speed_10m) + " km/h</dd></div><div><dt>Ressenti</dt><dd>" + Math.round(c.apparent_temperature) + "°</dd></div></dl></div>" +
       '<p class="wx-summary">' + esc(weatherSummary(hours)) + "</p>" +
-      '<ol class="wx-strip" aria-label="Prochaines heures">' + strip + "</ol>" +
+      (stats ? '<dl class="wx-stats" aria-label="Bilan des ' + hours.length + ' prochaines heures"><div><dt>Température</dt><dd>' + stats.min + "° → " + stats.max + "°</dd></div>" +
+        (stats.mm != null ? "<div><dt>Pluie cumulée</dt><dd>" + String(stats.mm).replace(".", ",") + " mm</dd></div>" : "") +
+        (stats.wind != null ? "<div><dt>Vent max</dt><dd>" + stats.wind + " km/h</dd></div>" : "") + "</dl>" : "") +
+      '<ol class="wx-strip" aria-label="' + hours.length + ' prochaines heures">' + strip + "</ol>" +
       (wx.error ? '<p class="wx-note">' + esc(wx.error) + "</p>" : "");
   }
   const when = wx.fetchedAt ? "Mis à jour à " + new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(new Date(wx.fetchedAt)) : "";
-  pop.innerHTML = '<header class="wx-head"><div><p class="eyebrow">MÉTÉO · PROCHAINES HEURES</p><h2>' + ico(spot.source === "gps" ? "locate-fixed" : "pin") + esc(spot.label) + "</h2></div>" +
+  pop.innerHTML = '<header class="wx-head"><div><p class="eyebrow">MÉTÉO · 24 PROCHAINES HEURES</p><h2>' + ico(spot.source === "gps" ? "locate-fixed" : "pin") + esc(spot.label) + "</h2></div>" +
     '<button class="icon-btn small" type="button" data-g="weather-refresh" aria-label="Actualiser la météo" title="Actualiser"' + (wx.loading ? " disabled" : "") + ">" + ico("refresh", wx.loading ? "spin" : "") + "</button>" +
     '<button class="icon-btn small" type="button" data-g="weather-close" aria-label="Fermer la météo" title="Fermer">' + ico("x") + "</button></header>" + body +
     '<footer class="wx-foot">' + esc(when) + (when ? " · " : "") + 'Données <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></footer>';
