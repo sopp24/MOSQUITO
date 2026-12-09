@@ -471,3 +471,20 @@ export function dayText(day) {
   }
   return lines.join("\n");
 }
+
+/** Famille d’icône d’une étape (mêmes familles que PEPPER) : manger, visite, balade, sortie, boutiques, trajet, hébergement. */
+const KIND_BY_CATEGORY = {
+  "Café": "food", "Brunch": "food", "Déjeuner": "food", "Dîner": "food", "Gourmandise": "food", "Zone de pause": "food",
+  "Patrimoine": "culture", "Culture": "culture", "Spectacle": "culture",
+  "Zone de balade": "nature",
+  "Noël": "fun", "Moment photo": "fun", "Souvenir": "fun",
+  "Vitrines & illuminations": "shop",
+  "Métro": "move", "Trajet": "move", "Embarcadère": "move", "Croisière": "move",
+  "Départ": "stay", "Bagages": "stay", "Pause": "stay"
+};
+const KIND_BY_ID = { "sun-station": "move" };
+
+export function stopKind(stop) {
+  if (!stop) return "other";
+  return KIND_BY_ID[stop.id] || KIND_BY_CATEGORY[stop.category] || "other";
+}

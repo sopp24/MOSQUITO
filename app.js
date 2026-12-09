@@ -3,7 +3,7 @@ import {
   parseMinutes, formatClock, formatSpan, formatIn, formatDistance, formatDuration, isoDate, minutesOfDay,
   hasPosition, haversine, projectOnLine, remainingLine, getDayStatus, layoutDayEvents, agendaRange, planRoute,
   pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M,
-  dayText, tightLegs, wallClockIn, haversine as geoDistance, circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
+  dayText, stopKind, tightLegs, wallClockIn, haversine as geoDistance, circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
 } from "./logic.js";
 import {
   BASEMAP_CHOICES, BASEMAP_LABELS, DARK_MATTER_URL, DARK_MATTER_ICONS, BUILDINGS_LAYER_ID, resolveBasemap, maptilerStyleUrl,
@@ -511,13 +511,6 @@ function setLayersPop(open) {
 
 /* ---- repères, zones, tracé et position */
 
-function numbering(d) {
-  const map = new Map();
-  let n = 0;
-  d.stops.forEach(s => { if (hasGeo(s)) map.set(s.id, ++n); });
-  return map;
-}
-
 /** Statut horaire de la journée affichée (null hors journée « en cours »). */
 function liveStatus(d) {
   return isLiveDay(d) ? getDayStatus(d.stops, nowMin()) : null;
@@ -545,12 +538,12 @@ function hoverTip() {
 function renderMarkers() {
   if (!state.map) return;
   clearMarkers();
-  const d = day(), status = liveStatus(d), nums = numbering(d), color = dayColor(state.dayIndex);
+  const d = day(), status = liveStatus(d), color = dayColor(state.dayIndex);
   const zones = [];
   d.stops.filter(hasGeo).forEach(s => {
     const flag = stopFlag(s, status);
     const classes = ["pin", s.kind === "zone" ? "is-zone" : "", flag ? "is-" + flag : "", !s.selected ? "is-off" : "", state.selectedId === s.id ? "is-selected" : ""].join(" ");
-    const inner = flag === "done" ? ico("check") : "<b>" + nums.get(s.id) + "</b>";
+    const inner = flag === "done" ? ico("check") : ico("k-" + stopKind(s));
     const el = document.createElement("div");
     el.className = "pin-wrap";
     el.setAttribute("role", "button"); el.tabIndex = 0; el.setAttribute("aria-label", s.title);
@@ -1218,10 +1211,10 @@ async function shareDay() {
 }
 
 function stopCardHtml(s, ctx) {
-  const { status, nums, d } = ctx, flag = stopFlag(s, status), geo = hasGeo(s), selected = state.selectedId === s.id;
+  const { status, d } = ctx, flag = stopFlag(s, status), geo = hasGeo(s), selected = state.selectedId === s.id;
   const w = (status || getDayStatus(d.stops, 0)).windows.get(s.id);
   const cls = ["stop", s.kind === "zone" ? "is-zone" : "", !geo || !s.selected ? "is-off" : "", s.done ? "is-done" : "", flag ? "is-" + flag : "", selected ? "is-selected" : ""].join(" ").replace(/\s+/g, " ");
-  const dot = s.done ? ico("check") : geo ? nums.get(s.id) : ico(/métro/i.test(s.category || "") ? "metro" : "clock");
+  const dot = s.done ? ico("check") : ico("k-" + stopKind(s));
   const time = s.start ? "<strong>" + esc(s.start) + "</strong>" + (s.end ? "<small>" + esc(s.end) + "</small>" : "") : "<strong>—</strong>";
   let badge = "";
   if (flag === "current") badge = '<span class="stop-badge">En cours</span>';
@@ -1251,9 +1244,9 @@ function stopCardHtml(s, ctx) {
 }
 
 function renderList() {
-  const d = day(), status = liveStatus(d), nums = numbering(d), tight = tightLegs(d.stops, state.mode);
+  const d = day(), status = liveStatus(d), tight = tightLegs(d.stops, state.mode);
   const items = d.stops.filter(s => state.filter === "all" || (state.filter === "zone") === (s.kind === "zone"));
-  $("#stop-list").innerHTML = items.length ? items.map(s => stopCardHtml(s, { status, nums, d, tight })).join("") : '<li class="empty-list">Aucune étape dans ce filtre.</li>';
+  $("#stop-list").innerHTML = items.length ? items.map(s => stopCardHtml(s, { status, d, tight })).join("") : '<li class="empty-list">Aucune étape dans ce filtre.</li>';
   $$("#filter-chips .chip").forEach(chip => { const on = chip.dataset.filter === state.filter; chip.classList.toggle("is-on", on); chip.setAttribute("aria-pressed", String(on)); });
 }
 

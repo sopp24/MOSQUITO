@@ -25,6 +25,7 @@ MOSQUITO est un compagnon de séjour pour préparer et explorer Paris. L’inter
 - Ajout, modification et suppression d’étapes personnelles (adresse recherchée à la demande), export de la journée au format iCalendar (.ics).
 - **Pratique au quotidien** : « Ouvrir dans Plans » (iPhone, Mac) ou « Ouvrir dans Maps » (ailleurs) pour lancer le guidage vers une étape, « Copier l’adresse », partage du programme du jour (feuille de partage de l’iPhone, sinon presse-papiers), impression propre du programme (⌘P) et conseils affichés selon la journée.
 - **Tracé toujours lisible** : l’itinéraire est dessiné au premier plan, au-dessus des noms de rues et des pictogrammes du fond de carte (tous les fonds, 2D et 3D).
+- **Icônes d’étape** : les mêmes familles que PEPPER (manger, visite, balade, sortie, boutiques, trajet, hébergement), à la place des numéros, dans la liste et sur la carte.
 - **Trajets serrés signalés** : quand l’estimation du trajet entre deux étapes dépasse la marge prévue (par exemple 42 min à pied pour 0 min de marge), la carte de l’étape l’indique et suggère le métro.
 - **Toujours à l’heure de Paris** : « en cours », « ensuite » et « aujourd’hui » suivent l’heure de Paris, même avec un téléphone réglé sur un autre fuseau ; l’export .ics déclare le fuseau Europe/Paris.
 - **Léger** : police hébergée (22 Ko, aucun service tiers), icônes recompressées, aucune activité en arrière-plan quand l’écran est au repos, tout l’essentiel disponible hors ligne une fois chargé.

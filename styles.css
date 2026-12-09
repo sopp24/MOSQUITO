@@ -122,7 +122,7 @@ ol, ul { list-style: none; }
   box-shadow: 0 2px 6px rgba(0, 0, 0, .4); transition: transform .2s ease;
 }
 .pin b { transform: rotate(45deg); font-size: 12px; font-weight: 800; line-height: 1; }
-.pin .ico { width: 15px; height: 15px; transform: rotate(45deg); stroke-width: 2.4; }
+.pin .ico { width: 16px; height: 16px; transform: rotate(45deg); stroke-width: 2.2; }
 .pin.is-zone span { border-radius: 50%; border-style: dashed; }
 .pin.is-selected span { transform: rotate(-45deg) scale(1.2); }
 .pin.is-next span { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 35%, transparent), 0 2px 6px rgba(0, 0, 0, .4); }
@@ -233,7 +233,7 @@ ol, ul { list-style: none; }
 .stop:first-child .stop-rail::before { top: 22px; }
 .stop:last-child .stop-rail::before { bottom: calc(100% - 22px); }
 .stop-dot { position: relative; margin-top: 8px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: var(--on-day); font-size: 12px; font-weight: 800; box-shadow: 0 0 0 3px var(--surface); }
-.stop-dot .ico { width: 14px; height: 14px; stroke-width: 2.6; }
+.stop-dot .ico { width: 15px; height: 15px; stroke-width: 2.3; }
 .stop.is-zone .stop-dot { border: 2px dashed var(--on-day); }
 .stop.is-off .stop-dot { background: var(--surface-2); color: var(--muted); border: 2px dashed var(--muted); }
 .stop.is-done .stop-dot { background: #9aa0a6; color: #fff; }

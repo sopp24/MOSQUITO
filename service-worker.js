@@ -1,4 +1,4 @@
-const CACHE_NAME = "mosquito-shell-v16";
+const CACHE_NAME = "mosquito-shell-v17";
 
 /* Le « cœur » (page, scripts et styles de l’application) vient du réseau d’abord, revalidé à chaque fois : ces fichiers
    se répondent entre eux (imports, identifiants du HTML) et doivent toujours être de la même version.

@@ -263,3 +263,21 @@ test("audit (forme) : tracé au premier plan, commandes de la carte sans chevauc
   assert.ok(/body\.view-calendar \.panel/.test(css.slice(css.indexOf("@media print"))), "l’impression fonctionne aussi depuis le calendrier");
   assert.ok(css.includes(".stop-warn") && source.includes("tightLegs(d.stops, state.mode)"), "trajets serrés signalés");
 });
+
+test("chaque étape a une icône de type (manger, visite, balade, hébergement…) définie dans le sprite", async () => {
+  const { stopKind } = await import("../logic.js");
+  const kinds = new Set();
+  for (const day of DAYS) for (const stop of day.stops) {
+    const kind = stopKind(stop);
+    assert.notEqual(kind, "other", "icône générique pour " + stop.id);
+    assert.match(html, new RegExp('id="i-k-' + kind + '"'));
+    kinds.add(kind);
+  }
+  assert.equal(stopKind(DAYS[0].stops.find(s => s.id === "fri-breakfast")), "food");
+  assert.equal(stopKind(DAYS[1].stops.find(s => s.id === "sat-champs")), "nature");
+  assert.equal(stopKind(DAYS[0].stops.find(s => s.id === "fri-notredame")), "culture");
+  assert.equal(stopKind(DAYS[0].stops.find(s => s.id === "fri-hotel-rest")), "stay");
+  assert.equal(stopKind({ category: "Ajout personnel" }), "other");
+  assert.match(html, /id="i-k-other"/);
+  assert.match(source, /ico\("k-" \+ stopKind\(s\)\)/);
+});
