@@ -296,7 +296,7 @@ function onStyleLoad() {
     map.addLayer({ id: "spaniel-leg-line", type: "line", source: "spaniel-leg", filter: ["!", ["coalesce", ["get", "approx"], false]], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["coalesce", ["get", "color"], "#ed78c5"], "line-width": 6.5 } }, TOP);
     map.addLayer({ id: "spaniel-leg-approx", type: "line", source: "spaniel-leg", filter: ["coalesce", ["get", "approx"], false], layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": ["coalesce", ["get", "color"], "#ed78c5"], "line-width": 5, "line-dasharray": [1, 2] } }, TOP);
     map.addSource("spaniel-accuracy", { type: "geojson", data: overlay.accuracy });
-    map.addLayer({ id: "spaniel-accuracy-fill", type: "fill", source: "spaniel-accuracy", paint: { "fill-color": "#ed78c5", "fill-opacity": 0.14 } }, before);
+    map.addLayer({ id: "spaniel-accuracy-fill", type: "fill", source: "spaniel-accuracy", paint: { "fill-color": "#f4872b", "fill-opacity": 0.18 } }, before);
   } catch (error) {
     console.error("MOSQUITO carte :", error);
   }
