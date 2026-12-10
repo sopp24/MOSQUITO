@@ -201,7 +201,9 @@ function initMap() {
     return;
   }
   state.map = map;
-  map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+  // Mobile : crédits repliés (bouton « i ») pour ne pas masquer la carte ni le bouton de recalcul.
+  map.once("load", () => { const at = map.getContainer().querySelector(".maplibregl-ctrl-attrib"); if (at && window.matchMedia("(max-width: 899.98px)").matches) at.classList.remove("maplibregl-compact-show"); });
   map.on("style.load", onStyleLoad);
   map.on("styleimagemissing", event => addDarkMatterIcon(event.id));
   map.on("error", event => {
@@ -1267,7 +1269,7 @@ function renderDaySwitch() {
   $("#day-switch").innerHTML = DAYS.map((d, i) => {
     const selected = i === state.dayIndex;
     return '<button class="day-tab' + (d.date === todayIso ? " is-today" : "") + '" type="button" role="tab" data-day="' + i + '" aria-selected="' + selected + '" tabindex="' + (selected ? 0 : -1) +
-      '" style="--c:' + dayColor(i) + '"><strong>' + esc(d.short.charAt(0) + d.short.slice(1).toLowerCase()) + " " + esc(d.number) + "</strong><small>" + esc(d.theme) + "</small></button>";
+      '" style="--c:' + dayColor(i) + '"><strong>' + esc(d.short.charAt(0) + d.short.slice(1).toLowerCase()) + " " + esc(d.number) + "</strong><small>" + esc(d.tag || d.theme) + "</small></button>";
   }).join("");
 }
 
@@ -1905,7 +1907,7 @@ function renderCalendar() {
   $("#cal-grid").innerHTML = calendarHtml(indexes, { full: true, hh });
   scroll.scrollTop = keep;
   $("#cal-title").textContent = calTitle(indexes);
-  $("#cal-strip").innerHTML = DAYS.map((d, i) => '<button type="button" role="tab" class="day-tab' + (d.date === isoDate(now()) ? " is-today" : "") + '" data-g="cal-day" data-day="' + i + '" aria-selected="' + (i === state.dayIndex) + '" style="--c:' + dayColor(i) + '"><strong>' + esc(d.short.charAt(0) + d.short.slice(1).toLowerCase()) + " " + esc(d.number) + "</strong><small>" + esc(d.theme) + "</small></button>").join("");
+  $("#cal-strip").innerHTML = DAYS.map((d, i) => '<button type="button" role="tab" class="day-tab' + (d.date === isoDate(now()) ? " is-today" : "") + '" data-g="cal-day" data-day="' + i + '" aria-selected="' + (i === state.dayIndex) + '" style="--c:' + dayColor(i) + '"><strong>' + esc(d.short.charAt(0) + d.short.slice(1).toLowerCase()) + " " + esc(d.number) + "</strong><small>" + esc(d.tag || d.theme) + "</small></button>").join("");
   $$("[data-range]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.range === (indexes.length > 1 ? "all" : "day"))));
   const single = indexes.length === 1;
   $$('[data-g="cal-prev"], [data-g="cal-next"]').forEach(b => { b.hidden = !single; });

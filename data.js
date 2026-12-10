@@ -8,7 +8,7 @@
  */
 export const DAYS = [
   {
-    id: "thu", date: "2026-12-10", short: "JEU", number: "10", name: "Jeudi 10 décembre", color: 3,
+    id: "thu", tag: "Arrivée", date: "2026-12-10", short: "JEU", number: "10", name: "Jeudi 10 décembre", color: 3,
     subtitle: "Train Bordeaux → Paris et arrivée à l’hôtel",
     theme: "Arrivée à Paris",
     stops: [
@@ -19,7 +19,7 @@ export const DAYS = [
     ]
   },
   {
-    id: "fri", date: "2026-12-11", short: "VEN", number: "11", name: "Vendredi 11 décembre", color: 0,
+    id: "fri", tag: "Patrimoine", date: "2026-12-11", short: "VEN", number: "11", name: "Vendredi 11 décembre", color: 0,
     subtitle: "Notre-Dame, l’Île de la Cité et le Marais",
     theme: "Patrimoine & balade",
     stops: [
@@ -38,7 +38,7 @@ export const DAYS = [
     ]
   },
   {
-    id: "sat", date: "2026-12-12", short: "SAM", number: "12", name: "Samedi 12 décembre", color: 1,
+    id: "sat", tag: "Illuminations", date: "2026-12-12", short: "SAM", number: "12", name: "Samedi 12 décembre", color: 1,
     subtitle: "Opéra, Champs-Élysées, parcours de Noël et scintillement de la Tour Eiffel",
     theme: "Paris & illuminations",
     stops: [
@@ -63,7 +63,7 @@ export const DAYS = [
     ]
   },
   {
-    id: "sun", date: "2026-12-13", short: "DIM", number: "13", name: "Dimanche 13 décembre", color: 2,
+    id: "sun", tag: "Seine", date: "2026-12-13", short: "DIM", number: "13", name: "Dimanche 13 décembre", color: 2,
     subtitle: "Brunch, bateau-mouche et scintillement de la Tour Eiffel",
     theme: "Seine & dernière journée",
     stops: [

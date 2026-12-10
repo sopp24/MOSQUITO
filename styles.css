@@ -110,6 +110,8 @@ ol, ul { list-style: none; }
 .map canvas.maplibregl-canvas { outline: none; }
 .maplibregl-ctrl-attrib.maplibregl-compact, .maplibregl-ctrl-attrib { font-size: 10px; background: color-mix(in srgb, var(--surface) 82%, transparent) !important; color: var(--muted); border-radius: 6px 0 0 0; }
 .maplibregl-ctrl-attrib a { color: var(--muted) !important; }
+.maplibregl-ctrl-attrib.maplibregl-compact { border-radius: 14px; margin: 0 6px 6px 0; }
+.maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button { border-radius: 50%; background-color: transparent; }
 .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { z-index: 2; }
 .maplibregl-popup.pin-tip { z-index: 3; pointer-events: none; }
 .maplibregl-popup.pin-tip .maplibregl-popup-content { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); border-radius: 8px; font-family: var(--font); font-weight: 600; font-size: 12px; padding: 4px 9px; white-space: nowrap; }
@@ -551,6 +553,7 @@ dialog.sheet-dialog::backdrop { background: rgba(10, 14, 20, .55); backdrop-filt
   .mode-icons { padding: 2px; }
   .route-text strong { font-size: 14px; }
   .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: var(--sheet-h); transition: bottom .3s cubic-bezier(.2, .8, .2, 1); }
+  .maplibregl-ctrl-bottom-right { right: calc(var(--safe-r, 0px) + 76px); }  /* crédits « i » à gauche du bouton de recalcul */
   body.is-dragging .maplibregl-ctrl-bottom-right, body.is-dragging .maplibregl-ctrl-bottom-left { transition: none; }
   dialog.sheet-dialog { margin-bottom: max(12px, var(--safe-b)); }
 }
@@ -815,7 +818,7 @@ h1, h2, h3, .brand-copy strong, .run-label strong, .day-tab strong { font-family
   .cal-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .cal-tools { flex: 1; margin-left: 0; }
   .cal-tools .view-switch { margin-right: auto; margin-left: 8px; }
-  .cal-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px calc(12px + var(--safe-r)) 8px calc(12px + var(--safe-l)); border-bottom: 1px solid var(--line); }
+  .cal-strip { display: grid; grid-template-columns: repeat(var(--ndays, 4), minmax(0, 1fr)); gap: 6px; padding: 8px calc(12px + var(--safe-r)) 8px calc(12px + var(--safe-l)); border-bottom: 1px solid var(--line); }
   .calendar .cal-days { display: none; }
   .calendar { --hcol-x: 44px; }
   .calendar .cal { --hcol: 44px; }
