@@ -782,6 +782,8 @@ h1, h2, h3, .brand-copy strong, .run-label strong, .day-tab strong { font-family
 .calendar .cal-event.is-short { display: flex; align-items: center; gap: 8px; padding: 0 9px; }
 .calendar .cal-event.is-short strong { font-size: 13px; flex: 0 1 auto; min-width: 0; }
 .calendar .cal-event.is-short small { display: block; flex: 0 0 auto; font-size: 12px; }
+/* Étape courte placée à côté d’une autre : le titre passe avant l’heure (elle reste dans l’infobulle). */
+.calendar .cal-event.is-short.is-narrow small { display: none; }
 .cal-detail { display: none; }
 .cal-detail.has-selection { display: block; position: absolute; z-index: 5; left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); max-height: 52%; overflow: auto; padding: 10px; border-radius: 20px; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-lg); -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%); }
 .cal-detail-close { position: absolute; top: 6px; right: 6px; z-index: 1; }

@@ -1285,6 +1285,11 @@ function renderSummary() {
 
 /* -------------------------------------------------------------------------- agenda */
 
+/** Hauteur minimale (px) d’un événement : en dessous, les étapes très courtes passent côte à côte au lieu de se chevaucher. */
+const CAL_MIN_PX = 30;
+/** Hauteur d’une heure (px) dans une colonne étroite : une étape de 10 min y fait déjà la hauteur minimale. */
+const CAL_HH_NARROW = 180;
+
 function calendarHtml(dayIndexes, opts = {}) {
   const full = !!opts.full, hh = opts.hh || 58, range = agendaRange(dayIndexes.map(i => DAYS[i].stops)), hours = range.to - range.from;
   const todayIso = isoDate(now()), nm = nowMin();
@@ -1298,11 +1303,11 @@ function calendarHtml(dayIndexes, opts = {}) {
   hoursCol += "</div>";
   const untimed = [];
   const cols = dayIndexes.map(i => {
-    const d = DAYS[i], lay = layoutDayEvents(d.stops), color = dayColor(i), status = isLiveDay(d) ? getDayStatus(d.stops, nm) : null;
+    const d = DAYS[i], lay = layoutDayEvents(d.stops, { minSpan: Math.ceil(CAL_MIN_PX / hh * 60) }), color = dayColor(i), status = isLiveDay(d) ? getDayStatus(d.stops, nm) : null;
     lay.untimed.forEach(s => untimed.push({ s, color, i }));
     const events = lay.blocks.map(b => {
-      const s = b.stop, top = (b.start - range.from * 60) / 60 * hh, height = Math.max(16, (b.end - b.start) / 60 * hh - 2), flag = stopFlag(s, status);
-      const cls = ["cal-event", s.kind === "zone" ? "is-zone" : "", !hasGeo(s) || !s.selected ? "is-off" : "", s.done ? "is-done" : "", flag === "current" ? "is-current" : "", state.selectedId === s.id ? "is-selected" : "", height < (full ? 46 : 34) ? "is-short" : ""].join(" ").replace(/\s+/g, " ");
+      const s = b.stop, top = (b.start - range.from * 60) / 60 * hh, height = Math.max(CAL_MIN_PX, (b.end - b.start) / 60 * hh - 2), flag = stopFlag(s, status);
+      const cls = ["cal-event", s.kind === "zone" ? "is-zone" : "", !hasGeo(s) || !s.selected ? "is-off" : "", s.done ? "is-done" : "", flag === "current" ? "is-current" : "", state.selectedId === s.id ? "is-selected" : "", height < (full ? 46 : 34) ? "is-short" : "", height < (full ? 46 : 34) && b.cols > 1 ? "is-narrow" : ""].join(" ").replace(/\s+/g, " ");
       const time = formatClock(b.start) + (b.explicitEnd ? " – " + formatClock(b.end) : "");
       return '<button type="button" class="' + cls + '" data-act="agenda-event" data-g="cal-event" data-id="' + esc(s.id) + '" data-day="' + i + '" title="' + esc(s.title + " · " + time) + '" style="--c:' + color + ";top:" + top + "px;height:" + height + "px;left:calc(" + (b.col / b.cols * 100) + "% + 2px);width:calc(" + (100 / b.cols) + '% - 4px)">' +
         "<strong>" + esc(s.title) + "</strong><small>" + time + "</small>" + (height >= 62 && s.place ? "<small>" + esc(s.place.split(" · ")[0]) + "</small>" : "") + "</button>";
@@ -1338,7 +1343,7 @@ function renderAgenda() {
   $("#agenda-title").textContent = DAYS[i].name;
   $("#agenda-prev").disabled = i === 0;
   $("#agenda-next").disabled = i === DAYS.length - 1;
-  $("#agenda-day").innerHTML = calendarHtml([i], { hh: 58 });
+  $("#agenda-day").innerHTML = calendarHtml([i], { hh: CAL_HH_NARROW });
   renderAgendaDetail();
   renderCalendar();
 }
@@ -1876,7 +1881,9 @@ function renderCalendar() {
   const scroll = $("#cal-scroll"), keep = scroll.scrollTop;
   const range = agendaRange(indexes.map(i => DAYS[i].stops)), hoursSpan = Math.max(1, range.to - range.from);
   const room = scroll.clientHeight - 150 - 96;
-  const hh = wide ? Math.max(72, Math.min(112, Math.floor(room / hoursSpan))) : 64;
+  // Colonnes larges : deux étapes très courtes peuvent se placer côte à côte. Colonnes étroites : on allonge plutôt l’heure, pour que rien ne se chevauche ni ne se tronque.
+  const colWidth = (scroll.clientWidth - 56) / indexes.length;
+  const hh = wide && colWidth >= 420 ? Math.max(96, Math.min(130, Math.floor(room / hoursSpan))) : CAL_HH_NARROW;
   $("#cal-grid").innerHTML = calendarHtml(indexes, { full: true, hh });
   scroll.scrollTop = keep;
   $("#cal-title").textContent = calTitle(indexes);

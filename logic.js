@@ -199,17 +199,21 @@ export function getDayStatus(stops, nowMin) {
  * Disposition « Google Agenda » d’une journée : blocs horaires avec colonnes pour les chevauchements.
  * @returns {{blocks: Array<{stop:object,start:number,end:number,explicitEnd:boolean,col:number,cols:number}>, untimed: object[]}}
  */
-export function layoutDayEvents(stops) {
+export function layoutDayEvents(stops, { minSpan = 0 } = {}) {
   const windows = computeWindows(stops);
+  // `minSpan` (min) : durée minimale occupée à l’écran. Une étape plus courte (5 min, par exemple)
+  // est affichée plus haute que sa durée : on la traite comme si elle durait `minSpan` pour la mettre
+  // à côté de ses voisines au lieu de la superposer.
   const items = stops.filter(s => windows.has(s.id)).map(s => ({ stop: s, ...windows.get(s.id), col: 0, cols: 1 }))
-    .sort((a, b) => a.start - b.start || a.end - b.end);
+    .map(item => ({ ...item, shownEnd: Math.max(item.end, item.start + minSpan) }))
+    .sort((a, b) => a.start - b.start || a.shownEnd - b.shownEnd);
   let cluster = [], clusterEnd = -1;
   const flush = () => {
     if (!cluster.length) return;
     const colEnds = [];
     cluster.forEach(item => {
       let col = colEnds.findIndex(end => end <= item.start);
-      if (col < 0) { col = colEnds.length; colEnds.push(item.end); } else colEnds[col] = item.end;
+      if (col < 0) { col = colEnds.length; colEnds.push(item.shownEnd); } else colEnds[col] = item.shownEnd;
       item.col = col;
     });
     cluster.forEach(item => { item.cols = colEnds.length; });
@@ -218,7 +222,7 @@ export function layoutDayEvents(stops) {
   items.forEach(item => {
     if (cluster.length && item.start >= clusterEnd) flush();
     cluster.push(item);
-    clusterEnd = Math.max(clusterEnd, item.end);
+    clusterEnd = Math.max(clusterEnd, item.shownEnd);
   });
   flush();
   return { blocks: items, untimed: stops.filter(s => !windows.has(s.id)) };

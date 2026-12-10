@@ -364,3 +364,20 @@ test("wallClockIn : l’heure de Paris, quel que soit le fuseau de l’appareil,
   assert.equal(isoDate(d), "2026-12-12");
   assert.equal(Math.round(d.getHours() * 60 + d.getMinutes()), 10 * 60 + 5);
 });
+
+test("layoutDayEvents : une étape très courte passe à côté de ses voisines au lieu de les chevaucher", () => {
+  const stops = [
+    { id: "a", start: "18:30", end: "18:40", lat: 1, lon: 1, selected: true },
+    { id: "b", start: "18:40", end: "19:00", lat: 1, lon: 1, selected: true },
+    { id: "c", start: "19:00", end: "19:05", lat: 1, lon: 1, selected: true },
+    { id: "d", start: "20:00", end: "21:00", lat: 1, lon: 1, selected: true }
+  ];
+  const plain = layoutDayEvents(stops).blocks;
+  assert.ok(plain.every(b => b.col === 0 && b.cols === 1), "sans minSpan, mise en page inchangée");
+  const spaced = layoutDayEvents(stops, { minSpan: 20 }).blocks;
+  const byId = Object.fromEntries(spaced.map(b => [b.stop.id, b]));
+  assert.notEqual(byId.a.col, byId.b.col);
+  assert.equal(byId.a.cols, 2);
+  assert.equal(byId.d.cols, 1, "une étape isolée garde toute la largeur");
+  assert.equal(byId.c.end - byId.c.start, 5, "les horaires réels ne changent pas");
+});
