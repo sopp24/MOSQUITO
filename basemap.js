@@ -8,8 +8,8 @@
 /** Clé « navigateur » MapTiler, publique par nature (comme dans PEPPER) : à restreindre au domaine dans le tableau de bord MapTiler. */
 export const MAPTILER_KEY = "e93CAeqKjL5iGUGW9N4i";
 
-export const BASEMAP_CHOICES = ["auto", "dark", "plan", "satellite"];
-export const BASEMAP_LABELS = { auto: "Auto", dark: "Sombre", plan: "Plan", satellite: "Satellite" };
+export const BASEMAP_CHOICES = ["auto", "plan", "satellite"];
+export const BASEMAP_LABELS = { auto: "Auto", plan: "Plan", satellite: "Satellite" };
 const MAPTILER_MAPS = { dark: "darkmatter", plan: "streets-v2", satellite: "hybrid" };
 
 export const DARK_MATTER_URL = "./assets/vendor/dark-matter/style.json";
@@ -21,10 +21,9 @@ const OPENMAPTILES_ATTRIBUTION = '<a href="https://openmaptiles.org/" target="_b
 const ESRI_IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const ESRI_PLACES = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
 
-/** « Auto » suit le thème : Sombre la nuit, Plan le jour. Les autres choix sont fixes. */
-export function resolveBasemap(pref, theme) {
-  if (pref === "dark" || pref === "plan" || pref === "satellite") return pref;
-  return theme === "dark" ? "dark" : "plan";
+/** « Auto » (le choix par défaut) retient le Plan, le fond le plus lisible sous le tracé. Satellite reste un choix fixe. */
+export function resolveBasemap(pref) {
+  return pref === "satellite" ? "satellite" : "plan";
 }
 
 export function maptilerStyleUrl(name, key = MAPTILER_KEY) {

@@ -182,7 +182,8 @@ test("mode navigation (téléphone) : bandeau « Prochaine activité », carte d
   assert.ok(css.includes("body.nav-mode .panel"), "la liste des étapes est masquée en mode navigation");
   assert.ok(/\.nav-banner\s*\{/.test(css) && /\.nav-card\s*\{/.test(css));
   assert.ok(!/(?<!nav-mode )#layers-button[^{]*\{\s*display:\s*none/.test(css), "le bouton des fonds de carte reste visible sur téléphone");
-  assert.ok(["auto", "dark", "plan", "satellite"].every(name => html.includes('data-basemap-choice="' + name + '"')), "fonds Auto / Sombre / Plan / Satellite");
+  assert.ok(["auto", "plan", "satellite"].every(name => html.includes('data-basemap-choice="' + name + '"')), "fonds Auto / Plan / Satellite");
+  assert.ok(!html.includes('data-basemap-choice="dark"'), "plus de fond Sombre dans les calques");
   assert.ok(!/transit|transitous/i.test(source + html), "les transports en commun ont été retirés");
 });
 

@@ -32,7 +32,7 @@ const SIM_SPEEDS = [1, 60];
 
 const state = {
   dayIndex: 0, mode: "walk", themePref: "auto", theme: "light",
-  zonesVisible: true, autoReroute: true, basemapPref: "auto", basemap: "dark", viewMode: "top",
+  zonesVisible: true, autoReroute: true, basemapPref: "auto", basemap: "plan", viewMode: "top",
   appView: "map", calRange: "all", view: "itinerary", filter: "all", selectedId: null, sheet: "peek", panelCollapsed: false,
   nowCompact: false, navUi: true, preNavView: null, navTarget: null,
   run: { active: false, dayIndex: 0, sim: null },
@@ -100,7 +100,7 @@ function restoreState() {
   if (MODE_ORDER.includes(saved.mode)) state.mode = saved.mode;
   if (Number.isInteger(saved.dayIndex) && saved.dayIndex >= 0 && saved.dayIndex < DAYS.length) state.dayIndex = saved.dayIndex;
   if (typeof saved.zones === "boolean") state.zonesVisible = saved.zones;
-  if (BASEMAP_CHOICES.includes(saved.basemap)) state.basemapPref = saved.basemap;
+  if (BASEMAP_CHOICES.includes(saved.basemap)) state.basemapPref = saved.basemap; // l’ancien choix « Sombre » retombe sur Auto
   if (saved.view === "nav" || saved.view === "top") state.viewMode = saved.view;
   if (typeof saved.autoReroute === "boolean") state.autoReroute = saved.autoReroute;
   if (Array.isArray(saved.stops)) {
@@ -179,7 +179,7 @@ function showMapError(message) {
 function initMap() {
   const target = $("#map");
   if (!window.maplibregl) { showMapError("La carte n’a pas pu être chargée. Vérifie ta connexion internet."); return; }
-  state.basemap = resolveBasemap(state.basemapPref, state.theme);
+  state.basemap = resolveBasemap(state.basemapPref);
   let map;
   try {
     map = new maplibregl.Map({
@@ -245,7 +245,7 @@ function addDarkMatterIcon(id) {
 
 /** (Re)charge le fond de carte voulu si le fond effectif a changé. */
 function applyBasemap({ force = false } = {}) {
-  const next = resolveBasemap(state.basemapPref, state.theme);
+  const next = resolveBasemap(state.basemapPref);
   const changed = next !== state.basemap;
   state.basemap = next;
   syncSettingsUi();
@@ -262,7 +262,7 @@ function setBasemapPref(pref) {
   applyBasemap();
   drawRoute();
   setLayersPop(false);
-  showToast("Fond de carte : " + BASEMAP_LABELS[pref] + (pref === "auto" ? " (" + BASEMAP_LABELS[state.basemap].toLowerCase() + " actuellement)" : "") + ".");
+  showToast("Fond de carte : " + BASEMAP_LABELS[pref] + (pref === "auto" ? " (plan)" : "") + ".");
 }
 
 function firstSymbolId() {
@@ -1537,7 +1537,7 @@ function syncSettingsUi() {
   $$("[data-mode-choice]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.modeChoice === state.mode)));
   $$("[data-basemap-choice]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.basemapChoice === state.basemapPref)));
   const note = $("#layers-note");
-  if (note) note.textContent = state.basemapPref === "auto" ? "Auto : " + (state.basemap === "dark" ? "fond sombre en ce moment (la nuit)" : "plan en ce moment (le jour)") + "." : "Fond choisi : " + BASEMAP_LABELS[state.basemapPref].toLowerCase() + ".";
+  if (note) note.textContent = state.basemapPref === "auto" ? "Auto : plan." : "Fond choisi : " + BASEMAP_LABELS[state.basemapPref].toLowerCase() + ".";
   $("#switch-reroute").checked = state.autoReroute;
   $("#switch-zones").checked = state.zonesVisible;
 }

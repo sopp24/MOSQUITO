@@ -432,14 +432,14 @@ dialog.sheet-dialog::backdrop { background: rgba(10, 14, 20, .55); backdrop-filt
 #compass-button { transition: none; }
 .segmented.four { grid-template-columns: repeat(4, 1fr); }
 .segmented.four button { font-size: 12px; }
+.segmented.three { grid-template-columns: repeat(3, 1fr); }
 .layers-pop { position: fixed; z-index: 905; width: min(300px, calc(100vw - 24px)); padding: 14px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-lg); border: 1px solid var(--line); display: grid; gap: 4px; }
 .layer-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 2px; }
 .layer-grid button { display: grid; justify-items: center; gap: 6px; padding: 4px 0 2px; border: 0; background: none; color: var(--ink-2); font-size: 12px; font-weight: 600; }
 .layer-grid .swatch { width: 52px; height: 52px; border-radius: 14px; border: 2px solid transparent; box-shadow: 0 0 0 1px var(--line) inset; display: block; }
 .layer-grid button[aria-checked="true"] { color: var(--accent-strong); }
 .layer-grid button[aria-checked="true"] .swatch { border-color: var(--accent); }
-.swatch-auto { background: linear-gradient(135deg, #eef0e8 0 50%, #1b1e23 50% 100%); }
-.swatch-dark { background: repeating-linear-gradient(135deg, #1b1e23 0 9px, #2a3039 9px 11px); }
+.swatch-auto { background: repeating-linear-gradient(135deg, #eef0e8 0 9px, #ffffff 9px 12px); }
 .swatch-plan { background: repeating-linear-gradient(135deg, #eef0e8 0 9px, #ffffff 9px 12px); }
 .swatch-sat { background: radial-gradient(circle at 30% 30%, #6f8b4e, #3d5a36 45%, #5b4a35 100%); }
 .layers-note { margin: 4px 0 0; font-size: 12px; color: var(--muted); }

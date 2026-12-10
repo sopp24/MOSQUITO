@@ -8,19 +8,18 @@ import {
 
 const readJson = async path => JSON.parse(await readFile(new URL("../" + path, import.meta.url), "utf8"));
 
-test("« Auto » suit le thème ; les autres fonds sont fixes", () => {
-  assert.equal(resolveBasemap("auto", "dark"), "dark");
-  assert.equal(resolveBasemap("auto", "light"), "plan");
-  for (const fixed of ["dark", "plan", "satellite"]) {
-    assert.equal(resolveBasemap(fixed, "dark"), fixed);
-    assert.equal(resolveBasemap(fixed, "light"), fixed);
-  }
-  assert.equal(resolveBasemap("n’importe quoi", "light"), "plan");
+test("« Auto » retient le plan ; Satellite est fixe ; l’ancien choix Sombre retombe sur le plan", () => {
+  assert.equal(resolveBasemap("auto"), "plan");
+  assert.equal(resolveBasemap("auto", "dark"), "plan");
+  assert.equal(resolveBasemap("plan"), "plan");
+  assert.equal(resolveBasemap("satellite"), "satellite");
+  assert.equal(resolveBasemap("dark"), "plan");
+  assert.equal(resolveBasemap("n’importe quoi"), "plan");
 });
 
 test("les choix ont un libellé français", () => {
-  assert.deepEqual(BASEMAP_CHOICES, ["auto", "dark", "plan", "satellite"]);
-  assert.deepEqual(Object.values(BASEMAP_LABELS), ["Auto", "Sombre", "Plan", "Satellite"]);
+  assert.deepEqual(BASEMAP_CHOICES, ["auto", "plan", "satellite"]);
+  assert.deepEqual(Object.values(BASEMAP_LABELS), ["Auto", "Plan", "Satellite"]);
 });
 
 test("les styles MapTiler sont les mêmes que PEPPER (darkmatter, streets-v2, hybrid)", () => {
