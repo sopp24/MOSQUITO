@@ -9,7 +9,7 @@
 export const MAPTILER_KEY = "e93CAeqKjL5iGUGW9N4i";
 
 export const BASEMAP_CHOICES = ["auto", "plan", "satellite"];
-export const BASEMAP_LABELS = { auto: "Auto", plan: "Plan", satellite: "Satellite" };
+export const BASEMAP_LABELS = { auto: "Auto", dark: "Sombre", plan: "Plan", satellite: "Satellite" };
 const MAPTILER_MAPS = { dark: "darkmatter", plan: "streets-v2", satellite: "hybrid" };
 
 export const DARK_MATTER_URL = "./assets/vendor/dark-matter/style.json";
@@ -21,9 +21,14 @@ const OPENMAPTILES_ATTRIBUTION = '<a href="https://openmaptiles.org/" target="_b
 const ESRI_IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const ESRI_PLACES = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
 
-/** « Auto » (le choix par défaut) retient le Plan, le fond le plus lisible sous le tracé. Satellite reste un choix fixe. */
-export function resolveBasemap(pref) {
-  return pref === "satellite" ? "satellite" : "plan";
+/**
+ * « Auto » (le choix par défaut) suit le thème : fond sombre en thème sombre, plan en thème clair.
+ * Plan et Satellite sont des choix fixes. Il n’y a plus de choix « Sombre » à part : le fond sombre
+ * n’est utilisé que par Auto, en thème sombre.
+ */
+export function resolveBasemap(pref, theme) {
+  if (pref === "plan" || pref === "satellite") return pref;
+  return theme === "dark" ? "dark" : "plan";
 }
 
 export function maptilerStyleUrl(name, key = MAPTILER_KEY) {
