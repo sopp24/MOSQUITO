@@ -4,11 +4,22 @@
  * Chaque étape a un identifiant stable (utilisé pour enregistrer « fait » / « sur la carte »
  * dans le navigateur). `kind: "zone"` = zone de balade (cercle indicatif de `radius` mètres) ;
  * `breakBefore` = l’étape démarre après un transfert qui n’est pas tracé à pied (métro, bateau) ;
- * `lat`/`lon` à null = étape sans position (hors tracé).
+ * `lat`/`lon` à null = étape sans position (hors tracé) ; `transit: true` = l’itinéraire vers cette étape se calcule en transports en commun ; `color` = numéro de couleur du jour (0 à 3).
  */
 export const DAYS = [
   {
-    id: "fri", date: "2026-12-11", short: "VEN", number: "11", name: "Vendredi 11 décembre",
+    id: "thu", date: "2026-12-10", short: "JEU", number: "10", name: "Jeudi 10 décembre", color: 3,
+    subtitle: "Train Bordeaux → Paris et arrivée à l’hôtel",
+    theme: "Arrivée à Paris",
+    stops: [
+      { id:"thu-train", start:"20:46", end:"23:22", title:"Train OUIGO Bordeaux → Paris", place:"Bordeaux Saint-Jean → Paris-Montparnasse · direct, 2 h 36", lat:null, lon:null, category:"Train", note:"OUIGO Grande Vitesse, direct. Voiture, place et numéro de train à compléter d’après le billet. Se présenter en gare un peu avant le départ.", selected:false },
+      { id:"thu-arrival", start:"23:22", end:"23:40", title:"Arrivée à Paris-Montparnasse", place:"Gare Montparnasse · Hall 1 & 2, 75015", lat:48.8412, lon:2.3207, category:"Gare", note:"Descendre du train (halls 1 et 2) puis rejoindre le métro : la station Montparnasse-Bienvenüe est reliée à la gare.", selected:true },
+      { id:"thu-metro", start:"23:40", end:"23:55", title:"Trajet en métro vers l’hôtel", place:"De Montparnasse à Parmentier", lat:null, lon:null, category:"Métro", breakBefore:true, note:"Itinéraire probable : ligne 4 jusqu’à Réaumur-Sébastopol, puis ligne 3 jusqu’à Parmentier (environ 35 à 40 min). À vérifier avant de partir, surtout l’heure des derniers métros ; sinon taxi ou VTC. Le trajet en métro n’est pas tracé sur la carte.", selected:false },
+      { id:"thu-hotel", start:"23:55", end:"23:59", title:"Arrivée à l’hôtel", place:"Hôtel Léonard de Vinci · 22 rue des Trois Bornes, 75011", lat:48.8664, lon:2.3727, category:"Hébergement", breakBefore:true, transit:true, note:"Arrivée prévue vers minuit. La station Parmentier est à environ 3 min à pied de l’hôtel. Prévenir l’hôtel de l’arrivée tardive et vérifier l’accueil de nuit.", selected:true }
+    ]
+  },
+  {
+    id: "fri", date: "2026-12-11", short: "VEN", number: "11", name: "Vendredi 11 décembre", color: 0,
     subtitle: "Notre-Dame, l’Île de la Cité et le Marais",
     theme: "Patrimoine & balade",
     stops: [
@@ -27,7 +38,7 @@ export const DAYS = [
     ]
   },
   {
-    id: "sat", date: "2026-12-12", short: "SAM", number: "12", name: "Samedi 12 décembre",
+    id: "sat", date: "2026-12-12", short: "SAM", number: "12", name: "Samedi 12 décembre", color: 1,
     subtitle: "Opéra, Champs-Élysées, parcours de Noël et scintillement de la Tour Eiffel",
     theme: "Paris & illuminations",
     stops: [
@@ -52,7 +63,7 @@ export const DAYS = [
     ]
   },
   {
-    id: "sun", date: "2026-12-13", short: "DIM", number: "13", name: "Dimanche 13 décembre",
+    id: "sun", date: "2026-12-13", short: "DIM", number: "13", name: "Dimanche 13 décembre", color: 2,
     subtitle: "Brunch, bateau-mouche et scintillement de la Tour Eiffel",
     theme: "Seine & dernière journée",
     stops: [

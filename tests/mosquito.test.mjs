@@ -9,8 +9,9 @@ const [source, html, css, serviceWorker] = await Promise.all([
   read("app.js"), read("index.html"), read("styles.css"), read("service-worker.js")
 ]);
 
-test("les trois journées existent et chaque étape a un identifiant stable et unique", () => {
-  assert.deepEqual(DAYS.map(day => day.date), ["2026-12-11", "2026-12-12", "2026-12-13"]);
+test("les quatre journées existent (arrivée le jeudi) et chaque étape a un identifiant stable et unique", () => {
+  assert.deepEqual(DAYS.map(day => day.date), ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
+  assert.deepEqual(DAYS.map(day => day.id), ["thu", "fri", "sat", "sun"]);
   const ids = DAYS.flatMap(day => day.stops.map(stop => stop.id));
   assert.equal(new Set(ids).size, ids.length);
 });
@@ -184,7 +185,7 @@ test("mode navigation (téléphone) : bandeau « Prochaine activité », carte d
   assert.ok(!/(?<!nav-mode )#layers-button[^{]*\{\s*display:\s*none/.test(css), "le bouton des fonds de carte reste visible sur téléphone");
   assert.ok(["auto", "plan", "satellite"].every(name => html.includes('data-basemap-choice="' + name + '"')), "fonds Auto / Plan / Satellite");
   assert.ok(!html.includes('data-basemap-choice="dark"'), "plus de fond Sombre dans les calques");
-  assert.ok(!/transit|transitous/i.test(source + html), "les transports en commun ont été retirés");
+  assert.ok(!/transitous/i.test(source + html), "plus de calque ni de service de transports en commun (seul le lien « Ouvrir dans Maps » de l’arrivée à l’hôtel demande un trajet en transports)");
 });
 
 test("audit : le téléphone en paysage reprend la disposition bureau (mêmes seuils en CSS et en JS), cibles tactiles et contrastes", () => {
@@ -274,10 +275,10 @@ test("chaque étape a une icône de type (manger, visite, balade, hébergement�
     assert.match(html, new RegExp('id="i-k-' + kind + '"'));
     kinds.add(kind);
   }
-  assert.equal(stopKind(DAYS[0].stops.find(s => s.id === "fri-breakfast")), "food");
-  assert.equal(stopKind(DAYS[1].stops.find(s => s.id === "sat-champs")), "nature");
-  assert.equal(stopKind(DAYS[0].stops.find(s => s.id === "fri-notredame")), "culture");
-  assert.equal(stopKind(DAYS[0].stops.find(s => s.id === "fri-hotel-rest")), "stay");
+  assert.equal(stopKind(DAYS[1].stops.find(s => s.id === "fri-breakfast")), "food");
+  assert.equal(stopKind(DAYS[2].stops.find(s => s.id === "sat-champs")), "nature");
+  assert.equal(stopKind(DAYS[1].stops.find(s => s.id === "fri-notredame")), "culture");
+  assert.equal(stopKind(DAYS[1].stops.find(s => s.id === "fri-hotel-rest")), "stay");
   assert.equal(stopKind({ category: "Ajout personnel" }), "other");
   assert.match(html, /id="i-k-other"/);
   assert.match(source, /ico\("k-" \+ stopKind\(s\)\)/);
@@ -289,4 +290,26 @@ test("la météo couvre les 24 prochaines heures avec un bilan (température, pl
   for (const field of ["apparent_temperature", "precipitation_probability", "precipitation", "wind_speed_10m"]) assert.ok(source.includes(field), field);
   assert.match(source, /24 PROCHAINES HEURES/);
   assert.match(css, /\.wx-strip \{ display: grid; grid-template-columns: repeat\(6/);
+});
+
+test("jeudi 10 : train Bordeaux → Paris, métro puis arrivée à l’hôtel Léonard de Vinci (Paris 11e)", () => {
+  const thu = DAYS.find(day => day.id === "thu");
+  assert.deepEqual(thu.stops.map(s => s.id), ["thu-train", "thu-arrival", "thu-metro", "thu-hotel"]);
+  const train = thu.stops[0];
+  assert.equal(train.start, "20:46");
+  assert.equal(train.end, "23:22");
+  assert.match(train.title + train.place, /Bordeaux/);
+  assert.match(train.place, /Montparnasse/);
+  const hotelFri = DAYS.find(day => day.id === "fri").stops[0];
+  const hotelThu = thu.stops.find(s => s.id === "thu-hotel");
+  assert.equal(hotelThu.lat, hotelFri.lat);
+  assert.equal(hotelThu.lon, hotelFri.lon);
+  assert.match(hotelThu.place, /Léonard de Vinci.*75011/);
+  assert.equal(hotelThu.transit, true);
+  assert.equal(hotelThu.breakBefore, true);
+});
+
+test("l’état enregistré est relu par identifiant de jour (l’ancien format ven / sam / dim reste compatible)", () => {
+  assert.match(source, /LEGACY_DAY_IDS = \["fri", "sat", "sun"\]/);
+  assert.match(source, /dayIds: DAYS\.map\(d => d\.id\)/);
 });

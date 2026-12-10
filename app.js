@@ -56,7 +56,7 @@ const IS_APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || (navi
 const isDesktop = () => window.matchMedia("(min-width: 900px), (min-width: 640px) and (max-height: 500px)").matches;
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const dayColor = index => cssVar("--day-" + (index % 3)) || "#ed78c5";
+const dayColor = index => cssVar("--day-" + (DAYS[index] && DAYS[index].color != null ? DAYS[index].color : index % 3)) || "#ed78c5";
 const day = () => DAYS[state.dayIndex];
 const hasGeo = stop => hasPosition(stop);
 
@@ -86,11 +86,14 @@ function saveState() {
       theme: state.themePref, mode: state.mode, dayIndex: state.dayIndex,
       zones: state.zonesVisible, autoReroute: state.autoReroute, basemap: state.basemapPref, view: state.viewMode,
       run: state.run.active && !state.run.sim ? { active: true, dayIndex: state.run.dayIndex } : null,
+      dayIds: DAYS.map(d => d.id),
       stops: DAYS.map(d => d.stops.map(s => ({ id: s.id, selected: s.selected, done: !!s.done }))),
       customStops: DAYS.map(d => d.stops.filter(s => s.custom).map(s => ({ ...s })))
     }));
   } catch (error) { /* stockage local facultatif */ }
 }
+
+const LEGACY_DAY_IDS = ["fri", "sat", "sun"];
 
 function restoreState() {
   let saved = null;
@@ -98,14 +101,20 @@ function restoreState() {
   if (!saved) return null;
   if (["auto", "dark", "light"].includes(saved.theme)) state.themePref = saved.theme;
   if (MODE_ORDER.includes(saved.mode)) state.mode = saved.mode;
-  if (Number.isInteger(saved.dayIndex) && saved.dayIndex >= 0 && saved.dayIndex < DAYS.length) state.dayIndex = saved.dayIndex;
+  // Les jours enregistrés sont repérés par leur identifiant ; sans identifiant (ancien format), c’étaient ven / sam / dim.
+  const savedIds = Array.isArray(saved.dayIds) ? saved.dayIds : LEGACY_DAY_IDS;
+  const rankOf = day => savedIds.indexOf(day.id);
+  if (Number.isInteger(saved.dayIndex) && saved.dayIndex >= 0 && saved.dayIndex < savedIds.length) {
+    const found = DAYS.findIndex(d => d.id === savedIds[saved.dayIndex]);
+    if (found >= 0) state.dayIndex = found;
+  }
   if (typeof saved.zones === "boolean") state.zonesVisible = saved.zones;
   if (BASEMAP_CHOICES.includes(saved.basemap)) state.basemapPref = saved.basemap; // l’ancien choix « Sombre » retombe sur Auto
   if (saved.view === "nav" || saved.view === "top") state.viewMode = saved.view;
   if (typeof saved.autoReroute === "boolean") state.autoReroute = saved.autoReroute;
   if (Array.isArray(saved.stops)) {
-    DAYS.forEach((d, di) => {
-      const savedDay = Array.isArray(saved.stops[di]) ? saved.stops[di] : [];
+    DAYS.forEach(d => {
+      const di = rankOf(d), savedDay = di >= 0 && Array.isArray(saved.stops[di]) ? saved.stops[di] : [];
       d.stops.forEach(s => {
         const found = savedDay.find(x => x && x.id === s.id);
         if (!found) return;
@@ -115,8 +124,9 @@ function restoreState() {
     });
   }
   if (Array.isArray(saved.customStops)) {
-    DAYS.forEach((d, di) => {
-      (Array.isArray(saved.customStops[di]) ? saved.customStops[di] : []).forEach(s => {
+    DAYS.forEach(d => {
+      const di = rankOf(d);
+      (di >= 0 && Array.isArray(saved.customStops[di]) ? saved.customStops[di] : []).forEach(s => {
         if (!s || typeof s.id !== "string" || d.stops.some(existing => existing.id === s.id)) return;
         const lat = s.lat == null ? NaN : Number(s.lat), lon = s.lon == null ? NaN : Number(s.lon);
         const time = v => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v || "") ? v : "");
@@ -992,7 +1002,7 @@ function endDay() {
 
 function openSimDialog() {
   const d = day(), first = d.stops.map(s => parseMinutes(s.start)).filter(v => v != null).sort((a, b) => a - b)[0] ?? 9 * 60;
-  $("#sim-text").textContent = "Le programme se déroule du 11 au 13 décembre 2026. Je peux simuler « " + d.name + " » : l’horloge démarre à " + formatClock(first) +
+  $("#sim-text").textContent = "Le programme se déroule du " + programSpan("du", "au") + ". Je peux simuler « " + d.name + " » : l’horloge démarre à " + formatClock(first) +
     " et avance en temps réel (tu pourras l’accélérer). Ta position réelle n’est pas utilisée pendant la simulation.";
   $("#sim-dialog").showModal();
 }
@@ -1176,6 +1186,7 @@ function manualRecalc() {
 /** Itinéraire vers l’étape dans l’app native : Plans (iPhone, Mac) ou Google Maps ailleurs. */
 function directionsUrl(s) {
   const dest = s.lat.toFixed(6) + "," + s.lon.toFixed(6), mode = state.mode;
+  if (s.transit) return IS_APPLE ? "https://maps.apple.com/?daddr=" + dest + "&dirflg=r" : "https://www.google.com/maps/dir/?api=1&destination=" + dest + "&travelmode=transit";
   if (IS_APPLE) return "https://maps.apple.com/?daddr=" + dest + "&dirflg=" + (mode === "car" ? "d" : "w");
   return "https://www.google.com/maps/dir/?api=1&destination=" + dest + "&travelmode=" + (mode === "car" ? "driving" : mode === "bike" ? "bicycling" : "walking");
 }
@@ -1252,6 +1263,7 @@ function renderList() {
 
 function renderDaySwitch() {
   const todayIso = isoDate(now());
+  $("#day-switch").style.setProperty("--ndays", DAYS.length);
   $("#day-switch").innerHTML = DAYS.map((d, i) => {
     const selected = i === state.dayIndex;
     return '<button class="day-tab' + (d.date === todayIso ? " is-today" : "") + '" type="button" role="tab" data-day="' + i + '" aria-selected="' + selected + '" tabindex="' + (selected ? 0 : -1) +
@@ -1869,8 +1881,14 @@ function setAppView(view, { scroll = true } = {}) {
   }
 }
 
+/** « 10 – 13 décembre 2026 » (ou « du 10 au 13 décembre 2026 ») d’après les journées du programme. */
+function programSpan(from, to) {
+  const first = DAYS[0], last = DAYS[DAYS.length - 1];
+  return (from ? from + " " : "") + first.number + " " + to + " " + last.number + " " + last.name.split(" ").pop() + " " + last.date.slice(0, 4);
+}
+
 function calTitle(indexes) {
-  if (indexes.length > 1) return "11 – 13 décembre 2026";
+  if (indexes.length > 1) return programSpan("", "–");
   const d = DAYS[indexes[0]];
   return d.name + " " + d.date.slice(0, 4);
 }

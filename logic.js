@@ -483,8 +483,8 @@ const KIND_BY_CATEGORY = {
   "Zone de balade": "nature",
   "Noël": "fun", "Moment photo": "fun", "Souvenir": "fun",
   "Vitrines & illuminations": "shop",
-  "Métro": "move", "Trajet": "move", "Embarcadère": "move", "Croisière": "move",
-  "Départ": "stay", "Bagages": "stay", "Pause": "stay"
+  "Métro": "move", "Trajet": "move", "Train": "move", "Gare": "move", "Embarcadère": "move", "Croisière": "move",
+  "Départ": "stay", "Bagages": "stay", "Pause": "stay", "Hébergement": "stay"
 };
 const KIND_BY_ID = { "sun-station": "move" };
 

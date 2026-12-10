@@ -14,7 +14,7 @@ MOSQUITO est un compagnon de séjour pour préparer et explorer Paris. L’inter
 - **Météo des prochaines heures** (bouton ☁ + température, touche **W**) : température, ressenti, humidité, vent, résumé de pluie et grille des 24 prochaines heures (température, pluie, détail au survol) et bilan min/max, pluie cumulée et vent max, à l’endroit de ta position GPS quand elle est active, sinon autour de l’itinéraire du jour. Données [Open-Meteo](https://open-meteo.com/) (gratuites, sans clé), actualisées toutes les 15 min ; seules des coordonnées arrondies sont envoyées.
 - **Recentrer sur ma position** (bouton ◎, touche **L**, comme dans PEPPER) : un appui localise et suit ta position ; dès que tu déplaces la carte, le bouton passe en « Recentrer » (halo rose) pour revenir d’un appui.
 - **« Je lance la journée »** : au lieu d’un guidage « tournez à gauche », l’application affiche en direct l’**activité en cours** (avec une barre de progression et l’heure de fin) et la **suivante** (heure, lieu, temps de trajet). Le changement d’activité suit l’horloge, sans action de ta part.
-  - Pendant le séjour (11–13 décembre 2026), le bouton démarre la journée du jour avec l’heure réelle.
+  - Pendant le séjour (10–13 décembre 2026), le bouton démarre la journée du jour avec l’heure réelle.
   - Hors séjour, un mode **simulation** propose de rejouer la journée affichée à partir de son premier horaire, en temps réel ou accéléré (1 min = 1 s). La position réelle n’est pas utilisée pendant la simulation.
 - **Position en direct et recalcul** : une fois le GPS activé, ta position est suivie et le tracé « maintenant » relie ta position à l’étape visée. Si tu t’écartes du parcours (deux mesures consécutives hors tolérance, selon le mode et la précision du GPS), le **chemin le plus court** est recalculé automatiquement — ou une alerte te le propose si tu désactives le recalcul automatique. Le bouton **Recalculer** relance le calcul à tout moment depuis ta position.
 - **Mode navigation sur téléphone** : dès que tu lances la journée, la carte passe en 3D et suit ta position, avec — comme dans une application de navigation — un **bandeau en haut** (flèche vers la **prochaine activité**, son nom, la distance et le temps pour la rejoindre, son heure de début) et une **carte en bas** avec l'**activité en cours** (titre, lieu, barre de progression, temps restant, bouton « Terminé »). La liste des étapes laisse la place à ces deux cartes ; le bouton « Itinéraire » la rouvre et l'icône de navigation de la carte « en cours » y ramène. Sur ordinateur, le panneau et la carte « en cours » restent comme avant.
@@ -34,7 +34,7 @@ MOSQUITO est un compagnon de séjour pour préparer et explorer Paris. L’inter
 
 ## Programme de Paris
 
-Les données couvrent le séjour du 11 au 13 décembre 2026 : Notre-Dame et le Marais le vendredi, le parcours de Noël le samedi soir, puis brunch, croisière et Trocadéro le dimanche. Les lieux pas encore choisis restent des points indicatifs. Le transfert en métro et la croisière ne sont pas dessinés comme de faux parcours pédestres.
+Les données couvrent le séjour du 10 au 13 décembre 2026 : le train Bordeaux → Paris du jeudi soir (arrivée à Montparnasse, métro, hôtel Léonard de Vinci), Notre-Dame et le Marais le vendredi, le parcours de Noël le samedi soir, puis brunch, croisière et Trocadéro le dimanche. Les lieux pas encore choisis restent des points indicatifs. Le transfert en métro et la croisière ne sont pas dessinés comme de faux parcours pédestres.
 
 ## Données et confidentialité
 
@@ -46,7 +46,7 @@ Application statique : aucune compilation. Ouvrir `index.html` depuis un serveur
 
 - `index.html` : structure (carte, panneau, feuille mobile, menu, dialogues).
 - `styles.css` : interface responsive (≥ 900 px : panneau flottant ; sinon feuille coulissante) et thèmes.
-- `data.js` : le programme des trois journées (étapes, zones, horaires, coordonnées).
+- `data.js` : le programme des quatre journées (étapes, zones, horaires, coordonnées).
 - `logic.js` : logique pure et testée — horaires, activité en cours/suivante, agenda, plan de trajet, choix du chemin le plus court, sortie de parcours, thème automatique, géométrie de carte et cap de navigation.
 - `app.js` : carte MapLibre (fonds, vues 2D/3D, caméra de suivi), rendu de l’interface, GPS, simulation, interactions.
 - `service-worker.js` : cache de l’interface (réseau d’abord et revalidé pour la page, les scripts et les styles, pour qu’ils restent de la même version ; cache puis mise à jour pour la carte, la police et les icônes).
