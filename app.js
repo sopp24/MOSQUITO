@@ -3,7 +3,7 @@ import {
   parseMinutes, formatClock, formatSpan, formatIn, formatDistance, formatDuration, isoDate, minutesOfDay,
   hasPosition, haversine, projectOnLine, remainingLine, getDayStatus, layoutDayEvents, agendaRange, planRoute,
   pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M,
-  dayText, stopKind, tightLegs, wallClockIn, haversine as geoDistance, circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
+  dayText, stopKind, compactSteps, stepInstruction, maneuverIcon, locateStep, tightLegs, wallClockIn, haversine as geoDistance, circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
 } from "./logic.js";
 import {
   BASEMAP_CHOICES, BASEMAP_LABELS, DARK_MATTER_URL, DARK_MATTER_ICONS, BUILDINGS_LAYER_ID, resolveBasemap, maptilerStyleUrl,
@@ -347,6 +347,10 @@ function safeInset(side) {
 }
 
 function mapInsets() {
+  if (isDesktop() && navMode()) {
+    const banner = $("#nav-banner").getBoundingClientRect(), card = $("#nav-card"), panelW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--panel-w")) || 408;
+    return { top: Math.round(banner.bottom) + 24, right: 72 + safeInset("r"), bottom: card.offsetHeight + 40 + safeInset("b"), left: (state.panelCollapsed ? 72 : panelW + 12 + 56) + safeInset("l") };
+  }
   if (isDesktop()) {
     const panelW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--panel-w")) || 408;
     const safe = safeInset;
@@ -624,13 +628,13 @@ function drawMe() {
 
 /* --------------------------------------------------------------------- itinéraire */
 
-async function fetchRoute(points, { cache = true } = {}) {
+async function fetchRoute(points, { cache = true, steps = false } = {}) {
   const compact = points.filter((p, i) => i === 0 || haversine(points[i - 1], p) > 18);
   if (compact.length < 2) return { coords: points.map(p => [p.lat, p.lon]), distance: 0, duration: 0, approx: false };
   const key = routeCacheKey(state.mode, compact);
   if (cache && routeCache.has(key)) return routeCache.get(key);
   const coordinates = compact.map(p => p.lon.toFixed(6) + "," + p.lat.toFixed(6)).join(";");
-  const url = ROUTERS[state.mode] + coordinates + "?overview=full&geometries=geojson&steps=false&alternatives=" + (compact.length === 2 ? "true" : "false");
+  const url = ROUTERS[state.mode] + coordinates + "?overview=full&geometries=geojson&steps=" + steps + "&alternatives=" + (compact.length === 2 ? "true" : "false");
   try {
     const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(11000) : undefined;
     const response = await fetch(url, { signal });
@@ -640,6 +644,7 @@ async function fetchRoute(points, { cache = true } = {}) {
     const best = pickShortestRoute(data.routes, state.mode);
     if (!best || !best.geometry || !Array.isArray(best.geometry.coordinates)) throw new Error("aucun_trajet");
     const result = { coords: best.geometry.coordinates.map(c => [c[1], c[0]]), distance: best.distance, duration: best.duration, approx: false };
+    if (steps) result.steps = compactSteps(best);
     if (cache) routeCache.set(key, result);
     return result;
   } catch (error) {
@@ -667,7 +672,7 @@ async function calculateRoute({ reason = "plan" } = {}) {
   renderRouteChip();
   let leg = null, segments = [];
   try {
-    const jobs = [plan.leg ? fetchRoute([plan.leg.from, plan.leg.to], { cache: false }) : Promise.resolve(null)];
+    const jobs = [plan.leg ? fetchRoute([plan.leg.from, plan.leg.to], { cache: false, steps: true }) : Promise.resolve(null)];
     plan.segments.filter(seg => seg.length > 1).forEach(seg => jobs.push(fetchRoute(seg)));
     const results = await Promise.all(jobs);
     leg = results[0];
@@ -792,7 +797,7 @@ function renderNow() {
   host.className = "now-card" + (state.nowCompact ? " is-compact" : "") + (phase === "after" || phase === "empty" ? " is-empty" : "");
   host.innerHTML =
     '<div class="now-top">' + badge + '<span class="now-when">' + esc(when) + "</span>" +
-    (!isDesktop() ? '<button class="icon-btn small" type="button" data-act="nav-on" aria-label="Mode navigation" title="Mode navigation">' + ico("nav") + "</button>" : "") +
+    '<button class="icon-btn small" type="button" data-act="nav-on" aria-label="Mode navigation" title="Mode navigation">' + ico("nav") + "</button>" +
     '<button class="icon-btn small now-toggle" type="button" data-act="now-compact" aria-label="' + (state.nowCompact ? "Développer" : "Réduire") + '">' + ico(state.nowCompact ? "chev-down" : "chev-up") + "</button>" +
     '<button class="icon-btn small" type="button" data-act="end-day" aria-label="Terminer la journée" title="Terminer la journée">' + ico("x") + "</button></div>" +
     "<h2>" + esc(title) + "</h2>" + (place ? '<p class="now-place">' + esc(place) + "</p>" : "") +
@@ -804,7 +809,7 @@ function renderNow() {
 /* ------------------------------------------------- mode navigation (téléphone) */
 
 /** Téléphone + journée lancée : prochaine activité en haut, activité en cours en bas, carte en 3D. */
-const navMode = () => state.run.active && state.navUi && !isDesktop();
+const navMode = () => state.run.active && state.navUi;
 
 function navArrowAngle() {
   const pos = effectivePosition(), target = state.navTarget;
@@ -834,15 +839,62 @@ function navTravel(next, status) {
   return { dist: formatClock(status.windows.get(next.id).start), extra: "" };
 }
 
+/**
+ * Guidage pas à pas vers la prochaine activité : prochaine manœuvre, distance, durée et heure d’arrivée.
+ * Nul tant qu’il n’y a ni position, ni trajet calculé par le service d’itinéraire (pas d’estimation à vol d’oiseau).
+ */
+function navGuidance() {
+  const leg = state.route.leg, pos = effectivePosition(), plan = state.route.plan;
+  if (!leg || leg.approx || !pos || !Array.isArray(leg.steps) || leg.steps.length < 2 || !plan || !plan.leg) return null;
+  const proj = projectOnLine(pos, leg.coords);
+  if (!(proj.total > 0)) return null;
+  const stepsLen = leg.steps[leg.steps.length - 1].along || proj.total;
+  const travelled = stepsLen * (1 - Math.min(1, proj.remaining / proj.total));
+  const loc = locateStep(leg.steps, travelled);
+  if (!loc) return null;
+  const remainingM = Math.min(leg.distance || proj.remaining, proj.remaining);
+  const remainingS = leg.distance ? leg.duration * (remainingM / leg.distance) : 0;
+  const arrived = haversine(pos, plan.leg.to) <= ARRIVAL_RADIUS_M || loc.arrived, end = loc.step.type === "arrive";
+  const etaMin = Math.round(nowMin() + remainingS / 60);
+  const dest = DAYS[state.run.dayIndex].stops.find(s => s.id === leg.toId), win = dest && getDayStatus(DAYS[state.run.dayIndex].stops, nowMin()).windows.get(dest.id);
+  return {
+    dest: leg.toTitle || (dest && dest.title) || "la prochaine étape", when: win ? "à " + formatClock(win.start) : "",
+    icon: maneuverIcon(loc.step), text: end ? (arrived ? "Vous êtes arrivé" : "Destination " + (loc.step.modifier === "left" ? "à gauche" : loc.step.modifier === "right" ? "à droite" : "devant vous")) : stepInstruction(loc.step),
+    name: end ? (leg.toTitle || loc.step.name) : loc.step.name, dist: arrived ? "Arrivé" : formatDistance(loc.dist),
+    then: loc.then ? { icon: maneuverIcon(loc.then), text: stepInstruction(loc.then), name: loc.then.name } : null,
+    remaining: formatDistance(remainingM), duration: remainingS < 45 ? "< 1 min" : formatDuration(remainingS), eta: formatClock(((etaMin % 1440) + 1440) % 1440), arrived
+  };
+}
+
+const turnThenHtml = then => then ? ico(then.icon) + "<span>Ensuite · " + esc(then.text) + (then.name ? " · " + esc(then.name) : "") + "</span>" : "";
+
 /** Mise à jour légère à chaque position GPS : on ne reconstruit pas le DOM (un appui en cours ne doit pas être perdu). */
 function updateNavLive() {
   if (!navMode() || !state.run.active) return;
   const status = getDayStatus(DAYS[state.run.dayIndex].stops, nowMin());
+  const g = navGuidance(), turn = $("#nav-banner .turn-top");
+  if (g && turn) { updateTurnBanner(g); return; }
+  if (!!g !== !!turn) { renderNow(); return; }
   if (!status.next) return;
   const { dist, extra } = navTravel(status.next, status), d = $("#nav-dist"), e = $("#nav-extra");
   if (d && d.textContent !== dist) d.textContent = dist;
   if (e && extra && e.textContent !== extra) e.textContent = extra;
   updateNavArrow();
+}
+
+function setText(el, value) { if (el && el.textContent !== value) el.textContent = value; }
+
+/** Met à jour le bandeau de guidage et la barre d’arrivée sur place (sans reconstruire le DOM). */
+function updateTurnBanner(g) {
+  const banner = $("#nav-banner");
+  const use = banner.querySelector(".turn-icon use");
+  if (use && use.getAttribute("href") !== "#i-" + g.icon) use.setAttribute("href", "#i-" + g.icon);
+  banner.classList.toggle("is-arrived", g.arrived);
+  setText($("#turn-dist"), g.dist); setText($("#turn-name"), g.name || g.text); setText($("#turn-text"), g.name ? g.text : "");
+  const then = $("#turn-then"), html = turnThenHtml(g.then);
+  if (then && then.innerHTML !== html) then.innerHTML = html;
+  if (then) then.hidden = !g.then;
+  setText($("#eta-main"), g.duration); setText($("#eta-sub"), g.remaining + " · arrivée " + g.eta);
 }
 
 function renderNav(status) {
@@ -862,7 +914,18 @@ function renderNav(status) {
   // Bandeau : prochaine activité (nom, distance, heure)
   const target = next && hasGeo(next) ? next : null;
   state.navTarget = target ? { lat: target.lat, lon: target.lon } : null;
-  if (next) {
+  const g = navGuidance();
+  banner.classList.toggle("is-turn", !!g);
+  banner.classList.toggle("is-arrived", !!(g && g.arrived));
+  if (g) {
+    banner.innerHTML =
+      '<div class="turn-top"><span class="turn-icon" aria-hidden="true"><svg class="ico"><use href="#i-' + g.icon + '"/></svg></span>' +
+      '<div class="turn-main"><span class="turn-dist" id="turn-dist">' + esc(g.dist) + '</span><strong class="turn-name" id="turn-name">' + esc(g.name || g.text) + '</strong><span class="turn-text" id="turn-text">' + esc(g.name ? g.text : "") + "</span></div>" +
+      '<button class="icon-btn small nav-menu" type="button" data-act="nav-menu" aria-label="Menu" title="Menu">' + ico("menu") + "</button></div>" +
+      '<div class="turn-then" id="turn-then"' + (g.then ? "" : " hidden") + ">" + turnThenHtml(g.then) + "</div>" +
+      '<div class="nav-strip"><span class="nav-strip-dest">Vers · ' + esc(g.dest) + "</span>" + (g.when ? "<span>" + esc(g.when) + "</span>" : "") + "</div>";
+    banner.hidden = false;
+  } else if (next) {
     const leg = state.route.leg && state.route.leg.toId === next.id ? state.route.leg : null;
     const { dist, extra } = navTravel(next, status);
     const when = formatClock(w(next).start) + " · " + formatIn(status.minutesToNext);
@@ -902,7 +965,10 @@ function renderNav(status) {
     title = "Aucun horaire pour cette journée"; place = "Ajoute des heures aux étapes pour suivre ton programme.";
   }
   card.style.setProperty("--c", color);
-  card.innerHTML =
+  const etaRow = g
+    ? '<div class="nav-eta"><div class="nav-eta-main"><strong id="eta-main">' + esc(g.duration) + '</strong><span id="eta-sub">' + esc(g.remaining + " · arrivée " + g.eta) + '</span></div><span class="nav-eta-mode">' + esc(MODE_LABEL[state.mode]) + "</span></div>" : "";
+  card.classList.toggle("has-eta", !!g);
+  card.innerHTML = etaRow +
     '<div class="nav-card-top">' + badge + (sim ? '<span class="nav-sim">Simulation · <strong>' + formatClock(minutesOfDay(now())) + "</strong></span>" : "") + (until ? '<span class="nav-when">' + esc(until) + "</span>" : "") +
     '<button class="icon-btn small" type="button" data-act="end-day" aria-label="Terminer la journée" title="Terminer la journée">' + ico("x") + "</button></div>" +
     '<h2 class="nav-title">' + esc(title) + "</h2>" + (place ? '<p class="nav-place">' + esc(place) + "</p>" : "") + progress +
@@ -910,8 +976,8 @@ function renderNav(status) {
     '<div class="nav-actions">' + done +
     (sim ? '<button class="btn btn-tonal small" type="button" data-act="sim-speed">' + (sim.speed === 1 ? "×60" : "Temps réel") + "</button>" : "") +
     '<button class="btn btn-tonal small" type="button" data-act="nav-off">' + ico("list") + "Itinéraire</button></div></div>";
-  if (!was) { setSheet(state.sheet); applyPadding(); if (state.viewMode !== "nav") { state.preNavView = state.viewMode; setViewMode("nav"); } }
-  else { const h = card.offsetHeight + "px"; if (document.documentElement.style.getPropertyValue("--sheet-h") !== h) { document.documentElement.style.setProperty("--sheet-h", h); applyPadding(false); } }
+  if (!was) { if (!isDesktop()) setSheet(state.sheet); applyPadding(); if (state.viewMode !== "nav") { state.preNavView = state.viewMode; setViewMode("nav"); } }
+  else { const h = card.offsetHeight + "px"; if (isDesktop()) applyPadding(false); else if (document.documentElement.style.getPropertyValue("--sheet-h") !== h) { document.documentElement.style.setProperty("--sheet-h", h); applyPadding(false); } }
 }
 
 function updateNowProgress() {
@@ -972,7 +1038,7 @@ function beginRun(index, sim) {
   if (state.dayIndex !== index) { state.dayIndex = index; state.selectedId = null; }
   state.navUi = true;
   setAppView("map");
-  if (!isDesktop() && state.viewMode !== "nav") { state.preNavView = state.viewMode; state.viewMode = "nav"; }
+  if (state.viewMode !== "nav") { state.preNavView = state.viewMode; state.viewMode = "nav"; }
   if (!sim) startGps({ fromRun: true, follow: state.viewMode === "nav" });
   saveState();
   renderAll();
@@ -1470,7 +1536,7 @@ function measureSheet() {
 function setSheet(name) {
   state.sheet = name;
   document.body.dataset.sheet = name;
-  document.documentElement.style.setProperty("--sheet-h", (navMode() ? $("#nav-card").offsetHeight : SHEET[name]) + "px");
+  document.documentElement.style.setProperty("--sheet-h", (navMode() && !isDesktop() ? $("#nav-card").offsetHeight : SHEET[name]) + "px");
   const handle = $("#sheet-handle");
   handle.setAttribute("aria-expanded", String(name !== "peek"));
   handle.setAttribute("aria-label", name === "peek" ? "Agrandir le panneau" : name === "half" ? "Agrandir davantage le panneau" : "Réduire le panneau");

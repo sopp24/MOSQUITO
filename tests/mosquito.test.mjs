@@ -330,3 +330,42 @@ test("dimanche 13 : retour à l’hôtel, métro, arrivée en gare 15 min avant 
   const hm = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
   sun.stops.forEach((s, i) => { if (i) assert.ok(hm(s.start) >= hm(sun.stops[i - 1].end) - 0, s.id + " ne chevauche pas l’étape précédente"); });
 });
+
+test("guidage : consignes en français, icônes et position sur le trajet", async () => {
+  const { compactSteps, stepInstruction, maneuverIcon, locateStep } = await import("../logic.js");
+  const mk = (type, modifier, distance, name = "", extra = {}) => ({ name, distance, duration: distance / 1.3, maneuver: { type, modifier, location: [2.35, 48.86], ...extra } });
+  const steps = compactSteps({ legs: [{ steps: [mk("depart", "", 120, "Rue A"), mk("turn", "right", 200, "Rue B"), mk("turn", "left", 60, "Rue C"), mk("roundabout", "right", 80, "Place D", { exit: 2 }), mk("arrive", "left", 0, "")] }] });
+  assert.equal(steps.length, 5);
+  assert.deepEqual(steps.map(s => s.along), [0, 120, 320, 380, 460]);
+  assert.equal(stepInstruction(steps[1]), "Tournez à droite");
+  assert.equal(stepInstruction(steps[2]), "Tournez à gauche");
+  assert.equal(stepInstruction(steps[3]), "Au rond-point, prenez la 2e sortie");
+  assert.match(stepInstruction(steps[4]), /arrivé.*à gauche/);
+  assert.equal(stepInstruction({ type: "turn", modifier: "uturn" }), "Faites demi-tour");
+  assert.equal(stepInstruction({ type: "turn", modifier: "straight" }), "Continuez tout droit");
+  assert.equal(stepInstruction({ type: "turn", modifier: "slight right" }), "Tournez légèrement à droite");
+  assert.equal(maneuverIcon(steps[1]), "m-right");
+  assert.equal(maneuverIcon({ type: "turn", modifier: "sharp left" }), "m-sharp-left");
+  assert.equal(maneuverIcon(steps[3]), "m-roundabout");
+  assert.equal(maneuverIcon(steps[4]), "m-arrive-left");
+  assert.equal(maneuverIcon({ type: "turn", modifier: "uturn" }), "m-uturn");
+  const a = locateStep(steps, 30);
+  assert.equal(a.step.name, "Rue B"); assert.equal(a.dist, 90); assert.equal(a.then, null);
+  const b = locateStep(steps, 300);
+  assert.equal(b.step.name, "Rue C"); assert.equal(b.dist, 20); assert.equal(b.then.name, "Place D");
+  const c = locateStep(steps, 455);
+  assert.equal(c.step.type, "arrive"); assert.equal(c.arrived, true);
+  assert.equal(locateStep(steps.slice(0, 1), 10), null);
+  assert.equal(locateStep(steps, 5000).step.type, "arrive");
+});
+
+test("guidage pas à pas : itinéraire avec étapes, bandeau de manœuvre et barre d’arrivée (téléphone et bureau)", () => {
+  assert.match(source, /steps=" \+ steps/);
+  assert.match(source, /fetchRoute\(\[plan\.leg\.from, plan\.leg\.to\], \{ cache: false, steps: true \}\)/);
+  assert.match(source, /function navGuidance\(\)/);
+  assert.match(source, /const navMode = \(\) => state\.run\.active && state\.navUi;/);
+  for (const id of ["m-straight", "m-left", "m-right", "m-slight-left", "m-slight-right", "m-sharp-left", "m-sharp-right", "m-uturn", "m-roundabout", "m-arrive"]) assert.ok(html.includes('id="i-' + id + '"'), id);
+  assert.match(css, /\.nav-banner\.is-turn \{ background: #0b6b4f/);
+  assert.match(css, /\.nav-eta-main strong/);
+  assert.match(css, /@media \(min-width: 900px\), \(min-width: 640px\) and \(max-height: 500px\) \{\n  body\.nav-mode \.nav-banner/);
+});

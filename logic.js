@@ -492,3 +492,72 @@ export function stopKind(stop) {
   if (!stop) return "other";
   return KIND_BY_ID[stop.id] || KIND_BY_CATEGORY[stop.category] || "other";
 }
+
+/* ---------------------------------------------------------------- guidage pas à pas */
+
+/** Aplatit les étapes d’une route OSRM (toutes sections) en manœuvres simples, avec la distance cumulée au point de manœuvre. */
+export function compactSteps(route) {
+  const raw = ((route && route.legs) || []).flatMap(leg => (leg && leg.steps) || []);
+  let along = 0;
+  return raw.map(step => {
+    const m = step.maneuver || {}, loc = Array.isArray(m.location) ? m.location : [null, null];
+    const item = {
+      type: String(m.type || "continue"), modifier: m.modifier ? String(m.modifier) : "", exit: Number.isFinite(m.exit) ? m.exit : null,
+      name: String(step.name || "").trim(), distance: Number(step.distance) || 0, duration: Number(step.duration) || 0,
+      lat: loc[1], lon: loc[0], along
+    };
+    along += item.distance;
+    return item;
+  });
+}
+
+const SIDE = { left: "à gauche", right: "à droite", "slight left": "légèrement à gauche", "slight right": "légèrement à droite", "sharp left": "franchement à gauche", "sharp right": "franchement à droite" };
+
+/** Icône (id du sprite « i-m-… ») d’une manœuvre. */
+export function maneuverIcon(step) {
+  if (!step) return "m-straight";
+  const mod = step.modifier || "";
+  if (step.type === "arrive") return mod === "left" ? "m-arrive-left" : mod === "right" ? "m-arrive-right" : "m-arrive";
+  if (step.type === "depart") return "m-depart";
+  if (/roundabout|rotary/.test(step.type)) return "m-roundabout";
+  if (mod === "uturn") return "m-uturn";
+  if (mod === "left" || mod === "right" || mod === "slight left" || mod === "slight right" || mod === "sharp left" || mod === "sharp right") return "m-" + mod.replace(" ", "-");
+  return "m-straight";
+}
+
+/** Consigne en français d’une manœuvre (sans le nom de la rue, que l’interface affiche à part). */
+export function stepInstruction(step) {
+  if (!step) return "";
+  const mod = step.modifier || "", side = SIDE[mod] || "";
+  switch (step.type) {
+    case "arrive": return mod === "left" ? "Vous êtes arrivé, la destination est à gauche" : mod === "right" ? "Vous êtes arrivé, la destination est à droite" : "Vous êtes arrivé";
+    case "depart": return "Départ";
+    case "roundabout": case "rotary": return step.exit ? "Au rond-point, prenez la " + (step.exit === 1 ? "1re" : step.exit + "e") + " sortie" : "Au rond-point, continuez";
+    case "roundabout turn": return "Au rond-point, tournez " + (side || "à droite");
+    case "exit roundabout": case "exit rotary": return "Quittez le rond-point";
+    case "fork": return mod.includes("left") ? "Prenez à gauche à l’embranchement" : mod.includes("right") ? "Prenez à droite à l’embranchement" : "Continuez à l’embranchement";
+    case "merge": return "Insérez-vous";
+    case "on ramp": case "off ramp": return "Prenez la bretelle" + (side ? " " + side : "");
+    case "end of road": return side ? "Au bout de la rue, tournez " + side : "Au bout de la rue, continuez";
+    default:
+      if (mod === "uturn") return "Faites demi-tour";
+      if (mod === "straight" || !mod) return "Continuez tout droit";
+      return "Tournez " + side;
+  }
+}
+
+/**
+ * Où en est-on sur le trajet ? `steps` vient de compactSteps ; `travelled` est la distance déjà parcourue (m).
+ * Renvoie la prochaine manœuvre à annoncer, la distance qui l’en sépare et la suivante si elle est toute proche.
+ */
+export function locateStep(steps, travelled, { thenWithin = 120 } = {}) {
+  if (!Array.isArray(steps) || steps.length < 2) return null;
+  const done = Math.max(0, Number(travelled) || 0);
+  let j = 1;
+  while (j < steps.length - 1 && steps[j].along <= done) j++;
+  const step = steps[j], last = steps[steps.length - 1];
+  const dist = Math.max(0, Math.round(step.along - done));
+  const upcoming = steps[j + 1];
+  const then = upcoming && upcoming.type !== "arrive" && step.type !== "arrive" && (upcoming.along - step.along) <= thenWithin ? upcoming : null;
+  return { index: j, step, dist, then, arrived: step.type === "arrive" && dist <= 15, toEnd: Math.max(0, last.along - done) };
+}
