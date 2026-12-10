@@ -34,7 +34,7 @@ MOSQUITO est un compagnon de séjour pour préparer et explorer Paris. L’inter
 
 ## Programme de Paris
 
-Les données couvrent le séjour du 10 au 13 décembre 2026 : le train Bordeaux → Paris du jeudi soir (arrivée à Montparnasse, métro, hôtel Léonard de Vinci), Notre-Dame et le Marais le vendredi, le parcours de Noël le samedi soir, puis brunch, croisière et Trocadéro le dimanche. Les lieux pas encore choisis restent des points indicatifs. Le transfert en métro et la croisière ne sont pas dessinés comme de faux parcours pédestres.
+Les données couvrent le séjour du 10 au 13 décembre 2026 : le train Bordeaux → Paris du jeudi soir (arrivée à Montparnasse, métro, hôtel Léonard de Vinci), Notre-Dame et le Marais le vendredi, le parcours de Noël le samedi soir, puis brunch, croisière et Trocadéro le dimanche, avant le retour en métro et l’arrivée en gare Montparnasse 15 minutes avant le TGV de 21 h 39 (arrivée à Bordeaux à 00 h 44). Les lieux pas encore choisis restent des points indicatifs. Le transfert en métro et la croisière ne sont pas dessinés comme de faux parcours pédestres.
 
 ## Données et confidentialité
 

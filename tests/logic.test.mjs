@@ -113,9 +113,10 @@ test("les tronçons se coupent aux transferts non tracés", () => {
   assert.equal(segments.length, 2, "avant / après le transfert en métro");
   assert.equal(segments[1][0].id, "sat-samaritaine");
   const sunday = splitSegments(SUN.filter(s => s.selected));
-  assert.equal(sunday.length, 3, "croisière, puis retour à l’hôtel en métro/taxi");
+  assert.equal(sunday.length, 4, "croisière, Trocadéro, retour à l’hôtel en métro/taxi, puis métro vers la gare");
   assert.equal(sunday[1][0].id, "sun-trocadero");
   assert.equal(sunday[2].length, 1, "un tronçon d’un seul point ne donne aucun trait");
+  assert.equal(sunday[3][0].id, "sun-station");
 });
 
 test("aperçu d’une journée : toutes les étapes retenues, aucun tronçon actif", () => {

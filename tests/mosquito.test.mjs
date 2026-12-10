@@ -313,3 +313,20 @@ test("l’état enregistré est relu par identifiant de jour (l’ancien format 
   assert.match(source, /LEGACY_DAY_IDS = \["fri", "sat", "sun"\]/);
   assert.match(source, /dayIds: DAYS\.map\(d => d\.id\)/);
 });
+
+test("dimanche 13 : retour à l’hôtel, métro, arrivée en gare 15 min avant le TGV de 21 h 39", () => {
+  const sun = DAYS.find(day => day.id === "sun");
+  const ids = sun.stops.map(s => s.id);
+  assert.deepEqual(ids.slice(-4), ["sun-hotel-bags", "sun-metro", "sun-station", "sun-train"]);
+  const station = sun.stops.find(s => s.id === "sun-station");
+  const train = sun.stops.find(s => s.id === "sun-train");
+  assert.equal(train.start, "21:39");
+  assert.match(train.place, /Montparnasse.*Bordeaux/);
+  assert.equal(station.start, "21:24");
+  assert.equal(station.end, train.start);
+  assert.match(station.place, /Montparnasse/);
+  assert.equal(station.transit, true);
+  assert.ok(Number.isFinite(station.lat) && Number.isFinite(station.lon));
+  const hm = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  sun.stops.forEach((s, i) => { if (i) assert.ok(hm(s.start) >= hm(sun.stops[i - 1].end) - 0, s.id + " ne chevauche pas l’étape précédente"); });
+});
