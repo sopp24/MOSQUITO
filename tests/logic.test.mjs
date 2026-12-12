@@ -111,7 +111,7 @@ test("l’agenda place les blocs et répartit les chevauchements en colonnes", (
 test("les tronçons se coupent aux transferts non tracés", () => {
   const segments = splitSegments(SAT.filter(s => s.selected));
   assert.equal(segments.length, 2, "avant / après le transfert en métro");
-  assert.equal(segments[1][0].id, "sat-samaritaine");
+  assert.equal(segments[1][0].id, "sat-notredame");
   const sunday = splitSegments(SUN.filter(s => s.selected));
   assert.equal(sunday.length, 4, "croisière, Trocadéro, retour à l’hôtel en métro/taxi, puis métro vers la gare");
   assert.equal(sunday[1][0].id, "sun-trocadero");
@@ -142,8 +142,8 @@ test("déjà sur place : la cible devient l’étape suivante", () => {
 });
 
 test("pas de tronçon actif à pied vers une étape qui suit un transfert en métro", () => {
-  const plan = planRoute(SAT, { live: true, nowMin: at(18, 10), position: { lat: 48.872, lon: 2.307, accuracy: 20 } });
-  assert.equal(plan.target.id, "sat-samaritaine");
+  const plan = planRoute(SAT, { live: true, nowMin: at(21, 10), position: { lat: 48.8738, lon: 2.3303, accuracy: 20 } });
+  assert.equal(plan.target.id, "sat-notredame");
   assert.equal(plan.leg, null);
   assert.ok(plan.segments.length >= 1);
 });

@@ -30,20 +30,22 @@ test("le programme de chaque journée est chronologique, avec des durées valide
   }
 });
 
-test("la balade de Noël du samedi va de la Samaritaine aux grands magasins", () => {
+test("le samedi soir suit le parcours des illuminations, de la Tour Eiffel à l’île Saint-Louis, puis dîner sans lieu", () => {
   const saturday = DAYS.find(day => day.id === "sat");
-  const order = ["sat-transfer", "sat-samaritaine", "sat-louvre", "sat-tuileries", "sat-sparkle", "sat-vendome", "sat-rue-paix", "sat-opera-evening", "sat-galeries", "sat-printemps"];
-  assert.deepEqual(saturday.stops.filter(stop => order.includes(stop.id)).map(stop => stop.id), order);
+  const ids = saturday.stops.map(stop => stop.id);
+  const tail = ["sat-champs", "sat-eiffel", "sat-montaigne", "sat-concorde", "sat-faubourg", "sat-haussmann", "sat-transfer", "sat-notredame", "sat-ile-saint-louis", "sat-dinner"];
+  assert.deepEqual(ids.slice(ids.indexOf("sat-champs")), tail);
+  for (const gone of ["sat-samaritaine", "sat-louvre", "sat-tuileries", "sat-sparkle", "sat-vendome", "sat-rue-paix", "sat-opera-evening", "sat-galeries", "sat-printemps", "sat-drink"]) assert.equal(ids.includes(gone), false, gone);
   assert.equal(saturday.stops.find(stop => stop.id === "sat-transfer").selected, false);
-  assert.equal(saturday.stops.find(stop => stop.id === "sat-samaritaine").start, "18:00");
-  assert.equal(saturday.stops.some(stop => stop.id === "sat-drink"), false);
-  const sparkle = saturday.stops.find(stop => stop.id === "sat-sparkle");
-  assert.equal(sparkle.start, "19:00");
-  assert.equal(sparkle.end, "19:05");
+  const dinner = saturday.stops.find(stop => stop.id === "sat-dinner");
+  assert.equal(dinner.lat, null);
+  assert.equal(dinner.lon, null);
+  assert.equal(dinner.title, "Dîner au restaurant");
+  assert.equal(saturday.stops.find(stop => stop.id === "sat-eiffel").start, "17:55");
 });
 
 test("le métro et la croisière ne sont pas tracés comme de faux trajets à pied", () => {
-  assert.equal(DAYS.find(day => day.id === "sat").stops.find(stop => stop.id === "sat-samaritaine").breakBefore, true);
+  assert.equal(DAYS.find(day => day.id === "sat").stops.find(stop => stop.id === "sat-notredame").breakBefore, true);
   assert.equal(DAYS.find(day => day.id === "sun").stops.find(stop => stop.id === "sun-trocadero").breakBefore, true);
 });
 
