@@ -3,7 +3,7 @@ import {
   parseMinutes, formatClock, formatSpan, formatIn, formatDistance, formatDuration, isoDate, minutesOfDay,
   hasPosition, haversine, projectOnLine, remainingLine, getDayStatus, layoutDayEvents, agendaRange, planRoute,
   pickShortestRoute, estimateRoute, routeCacheKey, checkOffRoute, zoneContaining, resolveTheme, ARRIVAL_RADIUS_M,
-  dayText, stopKind, compactSteps, stepInstruction, maneuverIcon, locateStep, tightLegs, wallClockIn, haversine as geoDistance, circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
+  dayText, stopKind, compactSteps, headingFromOrientation, stepInstruction, maneuverIcon, locateStep, tightLegs, wallClockIn, haversine as geoDistance, circlePolygon, navigationBearing, smoothBearing, bearingDeg, haversine as distanceBetween, MIN_TRACK_DISTANCE_M, MIN_MOVING_SPEED_MS
 } from "./logic.js";
 import {
   BASEMAP_CHOICES, BASEMAP_LABELS, DARK_MATTER_URL, DARK_MATTER_ICONS, BUILDINGS_LAYER_ID, resolveBasemap, maptilerStyleUrl,
@@ -424,6 +424,7 @@ function fitDay() { fitPoints(dayPoints(), 15.5); }
 /* ---- vues « dessus » et « 3D navigation » */
 
 function currentNavBearing() {
+  if (compassFresh()) return compass.heading;
   const g = state.gps, pos = effectivePosition();
   const leg = state.route.leg && !state.route.leg.approx ? state.route.leg.coords : null;
   const plan = state.route.plan;
@@ -477,13 +478,13 @@ function navigationFocus() {
 }
 
 /** Caméra qui suit la position : nord en haut en vue du dessus ; en 3D, inclinée et orientée dans le sens de la marche. */
-function followCamera({ first = false } = {}) {
+function followCamera({ first = false, compass: byCompass = false } = {}) {
   const map = state.map, pos = state.gps.position;
   if (!map || !pos || !state.gps.follow) return;
-  const duration = first ? 800 : 900;
+  const duration = first ? 800 : byCompass ? 220 : 900;
   if (state.viewMode === "nav") {
     const raw = currentNavBearing();
-    if (raw != null) state.navBearing = smoothBearing(state.navBearing ?? map.getBearing(), raw, first ? 1 : 0.4);
+    if (raw != null) state.navBearing = smoothBearing(state.navBearing ?? map.getBearing(), raw, first ? 1 : byCompass || compassFresh() ? 0.6 : 0.4);
     const options = {
       center: [pos.lon, pos.lat], pitch: NAV_PITCH, bearing: state.navBearing ?? map.getBearing(),
       zoom: first || map.getZoom() < 15.5 ? NAV_ZOOM : map.getZoom(), padding: cameraPadding(), duration: cameraDuration(duration), essential: true
@@ -602,6 +603,69 @@ function drawRoute() {
   setOverlay("leg", "spaniel-leg", { type: "FeatureCollection", features: legFeatures });
 }
 
+/** Cap affiché : la boussole de l’appareil si elle répond (on regarde où l’on regarde), sinon la direction du GPS. */
+function liveHeading() { return compassFresh() ? compass.heading : state.gps.heading; }
+
+/** Oriente le repère de position ; en journée lancée, le rond devient une flèche (tant qu’on connaît le cap). */
+function updateMeHeading() {
+  if (!state.userMarker) return;
+  const heading = liveHeading(), has = Number.isFinite(heading), el = state.userMarker.getElement();
+  el.classList.toggle("has-heading", has);
+  el.classList.toggle("is-arrow", has && state.run.active);
+  if (has) state.userMarker.setRotation(heading);
+}
+
+/* ---- boussole (gyroscope / magnétomètre) : la carte tourne avec l’utilisateur */
+const compass = { active: false, heading: null, ts: 0, lastTs: 0, asked: false };
+const COMPASS_FRESH_MS = 2500;
+const compassFresh = () => compass.active && compass.heading != null && Date.now() - compass.ts < COMPASS_FRESH_MS && !state.run.sim;
+
+function onOrientation(event) {
+  if (!compass.active) return;
+  const angle = window.screen && window.screen.orientation && Number.isFinite(window.screen.orientation.angle) ? window.screen.orientation.angle : 0;
+  const h = headingFromOrientation(event, angle);
+  if (h == null) return;
+  const t = Date.now();
+  compass.heading = compass.heading == null || t - compass.ts > COMPASS_FRESH_MS ? h : smoothBearing(compass.heading, h, 0.3);
+  compass.ts = t;
+  if (t - compass.lastTs < 120) return; // ~8 mises à jour par seconde suffisent
+  compass.lastTs = t;
+  updateMeHeading();
+  if (navFollowing()) followCamera({ compass: true });
+}
+
+function attachCompass() {
+  if (compass.active) return;
+  compass.active = true;
+  window.addEventListener("deviceorientationabsolute", onOrientation, true);
+  window.addEventListener("deviceorientation", onOrientation, true);
+}
+
+/** À appeler depuis un geste de l’utilisateur : iOS demande alors l’autorisation d’utiliser la boussole. */
+function startCompass() {
+  if (compass.active || typeof window.DeviceOrientationEvent === "undefined") return;
+  const ask = window.DeviceOrientationEvent.requestPermission;
+  if (typeof ask === "function") {
+    if (compass.asked) return;
+    compass.asked = true;
+    try {
+      ask.call(window.DeviceOrientationEvent).then(result => {
+        if (result === "granted") attachCompass();
+        else showToast("Boussole refusée : la carte s’oriente avec la direction du GPS.");
+      }).catch(() => { compass.asked = false; });
+    } catch (error) { compass.asked = false; }
+    return;
+  }
+  attachCompass();
+}
+
+function stopCompass() {
+  window.removeEventListener("deviceorientationabsolute", onOrientation, true);
+  window.removeEventListener("deviceorientation", onOrientation, true);
+  Object.assign(compass, { active: false, heading: null, ts: 0, lastTs: 0 });
+  updateMeHeading();
+}
+
 function drawMe() {
   if (!state.map) return;
   const pos = state.gps.position;
@@ -614,14 +678,11 @@ function drawMe() {
     const el = document.createElement("div");
     el.className = "me-wrap";
     el.setAttribute("aria-label", "Ma position");
-    el.innerHTML = '<i class="me-cone"></i><div class="me"></div>';
-    state.userMarker = new maplibregl.Marker({ element: el, rotationAlignment: "map" }).setLngLat([pos.lon, pos.lat]).addTo(state.map);
+    el.innerHTML = '<i class="me-cone"></i><div class="me"></div><svg class="me-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l7.5 18.5L12 16.6 4.5 21z"/></svg>';
+    state.userMarker = new maplibregl.Marker({ element: el, rotationAlignment: "map", pitchAlignment: "viewport" }).setLngLat([pos.lon, pos.lat]).addTo(state.map);
   }
   state.userMarker.setLngLat([pos.lon, pos.lat]);
-  const heading = state.gps.heading;
-  const hasHeading = Number.isFinite(heading);
-  state.userMarker.getElement().classList.toggle("has-heading", hasHeading);
-  if (hasHeading) state.userMarker.setRotation(heading);
+  updateMeHeading();
   const features = pos.accuracy > 20 ? [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [circlePolygon(pos, pos.accuracy)] } }] : [];
   setOverlay("accuracy", "spaniel-accuracy", { type: "FeatureCollection", features });
 }
@@ -1033,13 +1094,14 @@ function startDay() {
 
 function beginRun(index, sim) {
   state.run = { active: true, dayIndex: index, sim };
+  updateMeHeading();
   state.signature = null;
   document.body.classList.add("is-live");
   if (state.dayIndex !== index) { state.dayIndex = index; state.selectedId = null; }
   state.navUi = true;
   setAppView("map");
   if (state.viewMode !== "nav") { state.preNavView = state.viewMode; state.viewMode = "nav"; }
-  if (!sim) startGps({ fromRun: true, follow: state.viewMode === "nav" });
+  if (!sim) { startCompass(); startGps({ fromRun: true, follow: state.viewMode === "nav" }); }
   saveState();
   renderAll();
   tick();
@@ -1055,6 +1117,7 @@ function beginRun(index, sim) {
 function endDay() {
   const wasSim = !!state.run.sim;
   state.run = { active: false, dayIndex: state.run.dayIndex, sim: null };
+  stopCompass();
   state.signature = null;
   document.body.classList.remove("is-live");
   if (state.gps.startedByRun) stopGps();

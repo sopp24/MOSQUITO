@@ -371,3 +371,28 @@ test("guidage pas à pas : itinéraire avec étapes, bandeau de manœuvre et bar
   assert.match(css, /\.nav-eta-main strong/);
   assert.match(css, /@media \(min-width: 900px\), \(min-width: 640px\) and \(max-height: 500px\) \{\n  body\.nav-mode \.nav-banner/);
 });
+
+test("boussole : cap déduit des capteurs d’orientation (iOS, Android à plat et debout)", async () => {
+  const { headingFromOrientation } = await import("../logic.js");
+  const near = (a, b) => assert.ok(Math.abs(((a - b + 540) % 360) - 180) < 0.5, a + " ≠ " + b);
+  assert.equal(headingFromOrientation(null), null);
+  assert.equal(headingFromOrientation({ alpha: 10, beta: 0, gamma: 0, absolute: false }), null, "mesure relative : ignorée");
+  near(headingFromOrientation({ webkitCompassHeading: 123 }), 123);
+  near(headingFromOrientation({ webkitCompassHeading: 350 }, 90), 80);
+  near(headingFromOrientation({ alpha: 0, beta: 0, gamma: 0, absolute: true }), 0);
+  near(headingFromOrientation({ alpha: 90, beta: 0, gamma: 0, absolute: true }), 270);
+  near(headingFromOrientation({ alpha: 0, beta: 90, gamma: 0, absolute: true }), 0);
+  near(headingFromOrientation({ alpha: 90, beta: 90, gamma: 0, absolute: true }), 270);
+  near(headingFromOrientation({ alpha: 270, beta: 60, gamma: 0, absolute: true }), 90);
+});
+
+test("position en journée lancée : flèche orange et carte qui tourne avec l’utilisateur (boussole)", () => {
+  assert.match(source, /function startCompass\(\)/);
+  assert.match(source, /requestPermission/);
+  assert.match(source, /deviceorientationabsolute/);
+  assert.match(source, /if \(compassFresh\(\)\) return compass\.heading;/);
+  assert.match(source, /pitchAlignment: "viewport"/);
+  assert.match(source, /startCompass\(\); startGps\(\{ fromRun: true/);
+  assert.match(css, /\.me-arrow \{[^}]*fill: var\(--me\)/);
+  assert.match(css, /\.me-wrap\.is-arrow \.me, \.me-wrap\.is-arrow \.me-cone \{ display: none; \}/);
+});

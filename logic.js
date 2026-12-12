@@ -561,3 +561,26 @@ export function locateStep(steps, travelled, { thenWithin = 120 } = {}) {
   const then = upcoming && upcoming.type !== "arrive" && step.type !== "arrive" && (upcoming.along - step.along) <= thenWithin ? upcoming : null;
   return { index: j, step, dist, then, arrived: step.type === "arrive" && dist <= 15, toEnd: Math.max(0, last.along - done) };
 }
+
+/* ---------------------------------------------------------------- boussole (capteurs d’orientation) */
+
+/**
+ * Cap (° depuis le nord, sens horaire) vers lequel regarde l’utilisateur, d’après un événement d’orientation.
+ *  - iOS : `webkitCompassHeading` (déjà par rapport au nord magnétique, haut de l’appareil).
+ *  - Android / autres : `alpha`, `beta`, `gamma` d’un événement **absolu** (par rapport au nord).
+ * Téléphone tenu à plat : direction du haut de l’appareil ; tenu debout (écran vers soi) : direction de la vue arrière,
+ * donc celle où l’on regarde. `screenAngle` (0, 90, 180, 270) corrige l’écran en paysage. Renvoie null sans mesure fiable.
+ */
+export function headingFromOrientation(event, screenAngle = 0) {
+  if (!event) return null;
+  const extra = Number.isFinite(screenAngle) ? screenAngle : 0;
+  const norm = h => ((h % 360) + 360) % 360;
+  if (Number.isFinite(event.webkitCompassHeading)) return norm(event.webkitCompassHeading + extra);
+  if (event.absolute !== true || !Number.isFinite(event.alpha)) return null;
+  const rad = Math.PI / 180, beta = Number.isFinite(event.beta) ? event.beta : 0, gamma = Number.isFinite(event.gamma) ? event.gamma : 0;
+  const z = event.alpha * rad, x = beta * rad, y = gamma * rad;
+  const vx = -Math.cos(z) * Math.sin(y) - Math.sin(z) * Math.sin(x) * Math.cos(y);
+  const vy = -Math.sin(z) * Math.sin(y) + Math.cos(z) * Math.sin(x) * Math.cos(y);
+  if (Math.hypot(vx, vy) < 0.3) return norm(360 - event.alpha + extra); // à plat : haut de l’appareil
+  return norm(Math.atan2(vx, vy) / rad + extra);
+}
